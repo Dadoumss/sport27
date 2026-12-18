@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="#1a1f30"/><stop offset="1" stop-color="#07080c"/></radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g transform="translate(0,-14)">
+  <g filter="url(#glow)" opacity="0.75">
+    <path d="M338 560 L372 318 Q382 258 442 258 L582 258 Q642 258 652 318 L686 560" fill="none" stroke="#c6ff33" stroke-width="72" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M352 850 A 255 255 0 1 1 672 850 Z" fill="#10121a" stroke="#c6ff33" stroke-width="44" stroke-linejoin="round"/>
+  </g>
+    <path d="M338 560 L372 318 Q382 258 442 258 L582 258 Q642 258 652 318 L686 560" fill="none" stroke="#c6ff33" stroke-width="72" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M352 850 A 255 255 0 1 1 672 850 Z" fill="#10121a" stroke="#c6ff33" stroke-width="44" stroke-linejoin="round"/>
+  <text x="512" y="745" text-anchor="middle" font-family="Avenir Next Condensed" font-weight="800" font-size="250" fill="#f3f5f9" letter-spacing="-4">27</text>
+  </g>
+</svg>

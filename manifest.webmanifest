@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Programme sport 2027",
+  "short_name": "Sport 27",
+  "description": "Suivi quotidien du programme sport du 21 décembre 2026 au 25 avril 2027.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
