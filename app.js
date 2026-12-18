@@ -1306,14 +1306,14 @@ function notifCard() {
   if (PS.st !== 'on') return h + '<p class="mute">De vrais rappels sur ton iPhone, même app fermée : lever, séances, dernière caféine, collation, routine du soir et bilan. Le message s\'adapte à ce que tu as déjà fait, et une pastille sur l\'icône compte ce qui reste à faire.</p><button class="btn mt" data-a="notifon">Activer les notifications</button></div>';
   const sent = c.push && c.push.shared === PS.code;
   h += '<p class="ok"><b>Activées sur ce téléphone.</b></p><div class="lbl">Les rappels (touche pour couper ou rallumer)</div>' + PUSH_KINDS.map(([k, n, w]) => '<button class="hab' + (off.includes(k) ? '' : ' on') + '" data-a="notifk" data-k="' + k + '"><span class="ck"></span><span class="tx"><b>' + esc(n) + '</b><small class="mute">' + esc(w) + '</small></span></button>').join('');
-  h += '<div class="lbl">Ton code d\'activation</div><div class="code">' + esc(PS.code.slice(0, 34)) + '…</div><p class="' + (sent ? 'mute' : 'wa') + '" style="font-size:14px">' + (sent ? 'Code copié. S\'il n\'est pas encore chez Claude, envoie-le-lui.' : 'Copie ce code et envoie-le à Claude, une seule fois : il l\'ajoute au service d\'envoi. Si tu coupes ou rallumes un rappel, le code change : renvoie-le.') + '</p><div class="grid2"><button class="btn2 cyan" data-a="notifcopy">Copier le code</button><button class="btn2" data-a="notifshare">Partager</button></div><button class="btn2 mt" data-a="notiftest">Tester l\'affichage</button>';
+  h += '<div class="lbl">Ton code d\'activation</div><div class="code">' + esc(PS.code.slice(0, 34)) + '…</div><p class="' + (sent ? 'mute' : 'wa') + '" style="font-size:14px">' + (sent ? 'Code copié. Colle-le sur ton Mac quand le script de mise en route le demande.' : 'Copie ce code, puis colle-le sur ton Mac quand le script de mise en route le demande (une seule fois). Si tu coupes ou rallumes un rappel, le code change : relance le script.') + '</p><div class="grid2"><button class="btn2 cyan" data-a="notifcopy">Copier le code</button><button class="btn2" data-a="notifshare">Partager</button></div><button class="btn2 mt" data-a="notiftest">Tester l\'affichage</button>';
   h += '<p class="mute mt" style="font-size:14px">' + (PS.last ? 'Dernier rappel reçu : ' + esc(new Date(PS.last.at).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (« ' + esc(PS.last.t || '') + ' »).' : 'Aucun rappel reçu pour l\'instant.') + ' Un rappel peut arriver avec quelques minutes de retard.</p>';
   return h + '</div>';
 }
 function notifPrompt() {
   if (HOSTED || !STANDALONE || !pushOk()) return '';
   const c = cfg();
-  if (PS.st === 'on' && !(c.push && c.push.shared)) return '<div class="card info"><h3>Dernière étape des rappels</h3><p class="mute">Copie ton code d\'activation et envoie-le à Claude : il l\'ajoute au service d\'envoi.</p><button class="btn2 cyan mt" data-a="notifcopy">Copier le code</button></div>';
+  if (PS.st === 'on' && !(c.push && c.push.shared)) return '<div class="card info"><h3>Dernière étape des rappels</h3><p class="mute">Copie ton code d\'activation, puis colle-le sur ton Mac quand le script de mise en route le demande.</p><button class="btn2 cyan mt" data-a="notifcopy">Copier le code</button></div>';
   if (PS.st !== 'off' || Notification.permission !== 'default' || (c.pushLater && today() < c.pushLater)) return '';
   return '<div class="card info"><h3>Active tes rappels</h3><p class="mute">Ton iPhone sonnera aux bons moments : lever, séance, routine du soir. Le message s\'adapte à ce que tu as déjà fait.</p><button class="btn2 cyan mt" data-a="notifon">Activer les notifications</button><button class="lnk center" style="width:100%" data-a="notiflater">Plus tard</button></div>';
 }
@@ -1726,8 +1726,8 @@ const ACT2 = {
   notifcopy: async () => {
     if (!PS.code) await pushRefresh(false); if (!PS.code) { toast('Active d\'abord les notifications.'); return; }
     const code = PS.code;
-    try { await navigator.clipboard.writeText(code); updCfg(c => { c.push = c.push || { off: [] }; c.push.shared = code; }); toast('Code copié : colle-le dans ta conversation avec Claude.'); render(); }
-    catch (e) { ui.sheet = { k: 'msg', t: 'Ton code d\'activation', lines: ['Sélectionne-le, copie-le et envoie-le à Claude :', code] }; renderSheet(); }
+    try { await navigator.clipboard.writeText(code); updCfg(c => { c.push = c.push || { off: [] }; c.push.shared = code; }); toast('Code copié : colle-le sur ton Mac quand le script le demande.'); render(); }
+    catch (e) { ui.sheet = { k: 'msg', t: 'Ton code d\'activation', lines: ['Sélectionne-le et copie-le, puis colle-le sur ton Mac quand le script de mise en route le demande :', code] }; renderSheet(); }
   },
   notifshare: async () => { if (!PS.code) await pushRefresh(false); const code = PS.code; if (!code) return; try { await navigator.share({ text: code }); updCfg(c => { c.push = c.push || { off: [] }; c.push.shared = code; }); render(); } catch (e) { } },
   notiftest: async () => { try { const reg = await navigator.serviceWorker.ready; await reg.showNotification('Sport 27', { body: 'Les notifications s\'affichent bien sur ce téléphone.', icon: 'icons/icon-192.png', tag: 'test' }); toast('Notification affichée : regarde en haut de l\'écran.'); } catch (e) { toast('Échec : ' + (e && e.message || e)); } },
