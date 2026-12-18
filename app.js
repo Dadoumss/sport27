@@ -1784,7 +1784,22 @@ const CHG2 = {
 document.addEventListener('change', e => { const el = e.target; if (el && el.dataset && el.dataset.ph && el.files && el.files[0]) { const f = el.files[0]; el.value = ''; addPhoto(f, el.dataset.ph).then(() => { if (ui.sheet && ui.sheet.k === 'onb') renderSheet(); }); } });
 document.addEventListener('input', e => { const el = e.target; if (el && el.id === 'phrng') { PH.cmp = +el.value; const t = $('phtop'); if (t) t.style.clipPath = 'inset(0 0 0 ' + PH.cmp + '%)'; } else if (el && el.dataset && el.dataset.f === 'bdt2') CHG2.bdt2(el); });
 
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushRefresh(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pushRefresh(); checkUpdate(); } });
+// Mise à jour automatique : l'iPhone garde l'app en mémoire et la rouvre telle quelle. À chaque retour au premier
+// plan, on compare avec version.json ; si une nouvelle version est en ligne et que rien n'est en cours, on recharge.
+const BUILD = '2026-12-18c';
+async function checkUpdate() {
+  if (HOSTED || !navigator.onLine) return false;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return false;
+    const v = (await r.json()).b; if (!v || v === BUILD || sessionStorage.getItem('sport27-maj') === v) return false;
+    const busy = L || ui.sheet || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+    if (busy) return false;
+    sessionStorage.setItem('sport27-maj', v);
+    try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { }
+    location.reload(); return true;
+  } catch (e) { return false; }
+}
 
 // ================= Actions =================
 const ACT = {
@@ -2026,7 +2041,7 @@ function boot(data) {
   if (data && data.bd) ui.bd = data.bd;
   render();
   initDb();
-  pushRefresh(); phLoad(); setTimeout(startup, 700);
+  pushRefresh(); phLoad(); setTimeout(() => checkUpdate().then(maj => { if (!maj) startup(); }), 400);
 }
 if (!HOSTED && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => { });
