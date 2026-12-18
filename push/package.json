@@ -1,0 +1,7 @@
+{
+  "name": "sport27-rappels",
+  "private": true,
+  "type": "module",
+  "description": "Envoi des rappels du programme sport 2027",
+  "dependencies": { "web-push": "^3.6.7" }
+}

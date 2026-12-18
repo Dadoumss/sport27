@@ -245,7 +245,7 @@ function habList(s) {
   if (dow(s) === 6) L.push({ id: 'rep', n: 'Repos complet respecté', sub: 'la marche de tous les jours compte quand même', pts: 40 });
   return L;
 }
-function habOn(s, id) { const h = day(s).hab || {}; return id === 'pas' ? (h.pas || 0) >= stepGoal(s) : !!h[id]; }
+function habOn(s, id) { const d = day(s), h = d.hab || {}; return id === 'pas' ? (h.pas || 0) >= stepGoal(s) : id === 'eau' ? !!h.eau || (d.eau || 0) >= 10 : !!h[id]; }
 const XPV = { am: 50, pm: 25, am10: 30, pm10: 15, hab: 10, nuit: 20, mob: 20, bilan: 50, retour: 30, test: 30, defi: 100, boss: 300, bossTry: 100 };
 function xpDay(s) {
   const d = day(s); let x = 0;
@@ -256,6 +256,7 @@ function xpDay(s) {
   if (d.mobDone) x += XPV.mob;
   if (d.ses && d.ses.am && d.ses.am.done && prevMissed(s)) x += XPV.retour;
   const t = d.tests || {}; ['knee', 'mob', 'rope'].forEach(k => { if (t[k]) x += XPV.test; });
+  if (ringsOf(s).perfect) x += XPV.parf;
   return x;
 }
 const DEFIS = [
@@ -596,7 +597,7 @@ function render() {
   const f = { today: vToday, plan: vPlan, prog: vProg, bilan: vBilan, exos: vExos }[ui.tab] || vToday;
   try { let h = f(); if (ui.tab === 'today') { const ic = installCard(); if (ic) h = h.replace(/^(<div class="top">[\s\S]*?<\/button><\/div>)/, '$1' + ic); } $('app').innerHTML = h; } catch (e) { console.error(e); $('app').innerHTML = '<div class="card bad"><h3>Un écran a planté</h3><p class="mute">' + esc(e.message) + '</p></div>'; }
   if (ui.tab === 'prog') drawCharts();
-  renderOv(); renderSheet();
+  renderOv(); renderSheet(); afterRender();
 }
 function topBar(kick, title) { return '<div class="top"><div class="grow"><div class="kick">' + esc(kick) + '</div><h1>' + title + '</h1></div><button class="ib" data-a="settings" aria-label="Réglages">' + ICON.gear + '</button></div>'; }
 function syncLine() { return S.err ? '<div class="card warn"><p>' + esc(S.err) + '</p></div>' : ''; }
@@ -615,15 +616,15 @@ function sessHero(s, slot, p, big) {
   let act;
   if (DONE(st)) act = '<p class="ok"><b>Faite</b> · version ' + esc(VERN[z.v] || z.v) + (z.min ? ' · ' + z.min + ' min' : '') + '</p>';
   else if (live) act = '<button class="btn' + (big ? ' big' : '') + '" data-a="resume">Reprendre la séance</button>';
-  else if (s === today()) act = '<button class="btn' + (big ? ' big' : '') + '" data-a="start" data-s="' + s + '" data-sl="' + slot + '">Commencer</button><div class="grid2 mt"><button class="btn2" data-a="preview" data-s="' + s + '" data-sl="' + slot + '">Voir la séance</button><button class="btn2" data-a="cant" data-s="' + s + '" data-sl="' + slot + '">Pas possible aujourd\'hui</button></div>';
+  else if (s === today()) act = '<button class="btn' + (big ? ' big' : '') + '" data-a="start" data-s="' + s + '" data-sl="' + slot + '">Commencer</button><div class="grid2 mt"><button class="btn2" data-a="preview" data-s="' + s + '" data-sl="' + slot + '">Voir la séance</button><button class="btn2" data-a="cant" data-s="' + s + '" data-sl="' + slot + '">Pas possible aujourd\'hui</button></div><button class="lnk center" style="width:100%" data-a="nope" data-s="' + s + '" data-sl="' + slot + '">Pas envie aujourd\'hui ?</button>';
   else act = '<button class="btn2" data-a="preview" data-s="' + s + '" data-sl="' + slot + '">Voir la séance</button>';
   const hour = p.c === 'TRV' ? '' : slot === 'pm' ? (s < MAROC ? '19 h' : '17 h 30') : (s < MAROC ? '9 h' : '10 h');
   return '<div class="card ' + (big ? 'hot hero' : '') + '"><div class="row sp"><span class="tag l">' + esc(CODE[p.c]) + (hour ? ' · ' + hour : '') + '</span><span class="mute">' + esc(S0.dur) + ' · ' + esc(S0.int) + '</span></div><h2 class="t" style="margin-top:8px">' + esc(S0.n) + '</h2>' + (tags.length ? '<div class="row wrap mb">' + tags.join('') + '</div>' : '') + act + '</div>';
 }
 function lvlCard() {
-  const x = xpTotal(), lv = level(x), sk = streakCalc(), jk = jokers();
+  const x = xpTotal(), lv = level(x), sk = streakCalc(), jk = jokers(), on = badgesOn(), c = cfg(), tb = c.title && on.includes(c.title) ? BADGES.find(b => b.id === c.title) : null;
   const pc = lv.to ? Math.min(100, (x - lv.from) / (lv.to - lv.from) * 100) : 100;
-  return '<div class="card"><div class="lvl"><div class="n">' + lv.n + '</div><div class="grow" style="flex:1"><div class="row sp"><b>' + esc(lv.rank) + '</b><span class="mute">' + fmtN(x) + ' XP' + (lv.to ? ' / ' + fmtN(lv.to) : '') + '</span></div><div class="bar mt"><i style="width:' + pc + '%"></i></div></div></div><div class="stat mt" style="margin-bottom:0"><div><b class="ok">' + sk.cur + '</b><span>série en cours</span></div><div><b>' + sk.best + '</b><span>meilleure série</span></div><div><b class="' + (jk.held ? '' : 'ko') + '">' + jk.held + '</b><span>' + (jk.held > 1 ? 'jokers' : 'joker') + '</span></div></div></div>';
+  return '<div class="card"><div class="lvl"><div class="n">' + lv.n + '</div><div class="grow" style="flex:1"><div class="row sp"><b>' + esc(lv.rank) + (tb ? ' <span class="tag l" style="vertical-align:2px">' + esc(tb.n) + '</span>' : '') + '</b><span class="mute">' + fmtN(x) + ' XP</span></div><div class="bar mt"><i style="width:' + pc + '%"></i></div><small class="mute">' + (lv.to ? 'Encore ' + fmtN(lv.to - x) + ' XP pour devenir ' + esc(RANKS[lv.n]) : 'Rang maximal atteint') + '</small></div></div><div class="stat mt" style="margin-bottom:0"><div><b class="ok">' + sk.cur + '</b><span>série en cours</span></div><div><b>' + sk.best + '</b><span>meilleure série</span></div><div><b class="' + (jk.held ? '' : 'ko') + '">' + jk.held + '</b><span>' + (jk.held > 1 ? 'jokers' : 'joker') + '</span></div></div><button class="btn2 mt" data-a="trophees">' + ICON.trophy + 'Trophées · ' + on.length + ' / ' + BADGES.length + ' badges</button></div>';
 }
 function alerts(s) {
   const c = cfg(), out = [];
@@ -659,9 +660,11 @@ function docDoctor() {
   return '';
 }
 function morningCard(s, pre) {
-  const d = day(s), a = avg7(s), r = routeAt(s);
+  const d = day(s), a = avg7(s), r = routeAt(s), lw = lastW(s);
   let h = '<div class="card"><div class="row sp"><h3>Ce matin</h3>' + (a != null && !pre ? '<span class="mute">moyenne 7 j : <b class="num" style="font-size:20px;color:var(--ink)">' + fmt(a) + '</b> kg</span>' : '') + '</div>';
-  h += '<div class="fld mt"><label for="in-w">Poids (après les toilettes, avant de boire ou de manger)</label><input class="inp" id="in-w" data-f="w" inputmode="decimal" type="text" placeholder="kg" value="' + (d.w != null ? fmt(d.w) : '') + '"></div>';
+  h += '<div class="lbl"><label for="in-w">Poids (après les toilettes, avant de boire ou de manger)</label></div><div class="stepper"><button data-a="wstep" data-d="-0.1" aria-label="Moins 100 grammes">−</button><input id="in-w" data-f="w" inputmode="decimal" type="text" placeholder="' + (lw ? fmt(lw.w) : 'kg') + '" value="' + (d.w != null ? fmt(d.w) : '') + '" aria-label="Poids en kg"><button data-a="wstep" data-d="0.1" aria-label="Plus 100 grammes">+</button></div>';
+  if (d.w == null) h += '<button class="btn2 cyan mt" data-a="wsave">Enregistrer ma pesée</button>' + (lw ? '<p class="mute" style="font-size:13px;margin-top:6px">Le champ part de ta dernière pesée (' + esc(fShort(lw.s)) + ') : ajuste avec − et +.</p>' : '');
+  else if (lw && d.w - lw.w >= 0.3) h += '<p class="mute mt" style="font-size:14px"><b class="wa">+' + fmt(d.w - lw.w) + ' kg</b> depuis ta dernière pesée : c\'est surtout de l\'eau et du sel (repas salé, plus de glucides, séance dure, nuit courte). Ça repart en 2 ou 3 jours. Seule la moyenne compte.</p>';
   if (!pre) {
     h += '<div class="lbl">Ta nuit, de 0 à 10 (10 = parfaite)</div><div class="n11">' + Array.from({ length: 11 }, (_, i) => '<button data-a="sl" data-v="' + i + '" class="' + (d.sl === i ? 'on' : '') + '" aria-label="Nuit ' + i + '">' + i + '</button>').join('') + '</div>';
     if (a != null) { const df = a - r; h += '<p class="mt mute">Ligne de route aujourd\'hui : <b style="color:var(--ink)">' + fmt(r) + ' kg</b>. ' + (Math.abs(df) <= 0.5 ? '<span class="ok">Tu es sur la ligne.</span>' : df > 0 ? '<span class="wa">' + fmt(df) + ' kg au-dessus.</span>' : '<span class="ok">' + fmt(-df) + ' kg en dessous.</span>') + ' Seule la moyenne compte.</p>'; }
@@ -673,6 +676,7 @@ function habCard(s) {
   const h = day(s).hab || {};
   return '<div class="card"><div class="row sp"><h3>Habitudes</h3><span class="mute">' + habList(s).filter(x => habOn(s, x.id)).length + ' / ' + habList(s).length + '</span></div><div class="mt">' + habList(s).map(x => {
     const on = habOn(s, x.id);
+    if (x.id === 'eau') { const n = day(s).eau || 0; return '<div class="hab' + (on ? ' on' : '') + '"><span class="ck"></span><span class="tx"><b>' + esc(x.n) + '</b><small class="mute">' + n + ' verre' + (n > 1 ? 's' : '') + ' de 25 cl sur 10 · ' + esc(x.sub) + '</small></span><span class="cnt"><button data-a="eau" data-d="-1" aria-label="Un verre de moins">−</button><button data-a="eau" data-d="1" aria-label="Un verre de plus">+</button></span></div>'; }
     if (x.num) return '<div class="hab' + (on ? ' on' : '') + '"><span class="ck"></span><span class="tx"><b>' + esc(x.n) + '</b><small class="mute">' + esc(x.sub) + '</small></span><input id="in-pas" data-f="pas" inputmode="numeric" type="text" placeholder="0" value="' + (h.pas ? h.pas : '') + '" aria-label="Nombre de pas"></div>';
     return '<button class="hab' + (on ? ' on' : '') + '" data-a="hab" data-h="' + x.id + '" aria-pressed="' + on + '"><span class="ck"></span><span class="tx"><b>' + esc(x.n) + '</b><small class="mute">' + esc(x.sub) + '</small></span><span class="mute">+' + (x.pts || XPV.hab) + '</span></button>';
   }).join('') + '</div>' + (() => { const am = new Date().getHours() < 15; return '<div class="lbl">Routines guidées</div><div class="grid2"><button class="btn2' + (am ? ' cyan' : '') + '" data-a="rout" data-r="matin">Matin · ' + ROUT.matin.min + ' min</button><button class="btn2' + (am ? '' : ' cyan') + '" data-a="rout" data-r="soir">Soir · ' + ROUT.soir.min + ' min</button></div>'; })() + '<button class="lnk center" style="width:100%" data-a="tab" data-t="exos">Toutes les routines et fiches</button><p class="mute mt" style="font-size:14px">Lever, caféine et routine cochés le même jour : +' + XPV.nuit + ' XP « nuit protégée ».</p></div>';
@@ -680,20 +684,26 @@ function habCard(s) {
 function duelCard(s) {
   const mon = monday(s), pm = addD(mon, -7), idx = dow(s);
   const me = xpUntil(mon, s), prev = pm >= PROG_START ? xpUntil(pm, addD(pm, idx)) : null, prevAll = pm >= PROG_START ? xpWeek(pm) : null;
-  const mx = Math.max(me, prev || 0, 1);
+  const mx = Math.max(me, prevAll || 0, 1) * 1.1, P = v => Math.max(4, Math.min(96, v / mx * 100)).toFixed(1);
   const ch = challenges(mon);
-  return '<div class="card"><h3>Ton adversaire : toi, la semaine dernière</h3><div class="duel mt"><div class="r"><span>Toi cette semaine</span><div class="bar"><i style="width:' + (me / mx * 100) + '%"></i></div><b class="num">' + fmtN(me) + '</b></div>' + (prev != null ? '<div class="r"><span class="mute">Toi, ' + JC[idx] + ' dernier</span><div class="bar c"><i style="width:' + (prev / mx * 100) + '%"></i></div><b class="num mute">' + fmtN(prev) + '</b></div><p class="mute" style="font-size:14px">' + (me >= prev ? 'Tu mènes. ' : 'Il te reste du temps pour passer devant. ') + 'Sa semaine complète : ' + fmtN(prevAll) + ' XP.</p>' : '<p class="mute">Le duel commence la semaine prochaine.</p>') + '</div><hr><h3>Défis de la semaine</h3><div class="mt">' + ch.map(c => '<div class="mb"><div class="row sp"><span>' + esc(c.n) + '</span><b class="' + (c.done ? 'ok' : 'mute') + '">' + (c.done ? '+' + XPV.defi : c.v + ' / ' + c.k) + '</b></div><div class="bar' + (c.duel ? ' c' : '') + '" style="margin-top:4px"><i style="width:' + Math.min(100, c.v / Math.max(1, c.k) * 100) + '%"></i></div></div>').join('') + '</div></div>';
+  let h = '<div class="card"><div class="row sp"><h3>Course contre ton fantôme</h3>' + (prev != null ? '<span class="tag ' + (me >= prev ? 'l">Tu mènes' + (me > prev ? ' · +' + fmtN(me - prev) : '') : 'p">Fantôme · +' + fmtN(prev - me)) + '</span>' : '') + '</div>';
+  if (prev != null) h += '<div class="race mt"><div class="lane"><span class="who"><b>Toi</b></span><div class="trk"><i class="fin" style="left:' + P(prevAll) + '%"></i><span class="run me" style="left:' + P(me) + '%">' + ICON.bolt + '</span></div><b class="num">' + fmtN(me) + '</b></div><div class="lane"><span class="who mute">Fantôme</span><div class="trk"><i class="fin" style="left:' + P(prevAll) + '%"></i><span class="run gh" style="left:' + P(prev) + '%">' + ICON.ghost + '</span></div><b class="num mute">' + fmtN(prev) + '</b></div></div><p class="mute" style="font-size:14px">Le fantôme, c\'est toi la semaine dernière, au même jour. Le pointillé : sa semaine complète (' + fmtN(prevAll) + ' XP). ' + (me >= prevAll ? '<b class="ok">Tu as déjà dépassé sa semaine entière.</b>' : 'Dépasse-la avant dimanche soir.') + '</p>';
+  else h += '<p class="mute mt">Le fantôme apparaît lundi prochain : ce sera toi, cette semaine. Donne-lui du fil à retordre.</p>';
+  return h + '<hr><h3>Défis de la semaine</h3><div class="mt">' + ch.map(c => '<div class="mb"><div class="row sp"><span>' + (c.done ? '<b class="ok">✓</b> ' : '') + esc(c.n) + '</span><b style="white-space:nowrap" class="' + (c.done ? 'ok' : 'mute') + '">' + (c.done ? '+' + XPV.defi : c.v + ' / ' + c.k) + '</b></div><div class="bar' + (c.duel ? ' c' : '') + '" style="margin-top:4px"><i style="width:' + Math.min(100, c.v / Math.max(1, c.k) * 100) + '%"></i></div></div>').join('') + '</div></div>';
 }
 function bossCard(s) {
-  const n = { 4: 1, 8: 2, 12: 3, 15: 4 }[weekNo(s)]; if (!n) return '';
-  const b = boss(n);
-  return '<div class="card bad"><div class="row sp"><h3>' + esc(b.B.n) + '</h3><span class="tag p">' + b.wins + ' / 6</span></div><p class="mute mt">Bats ton toi de la phase d\'avant sur au moins 4 épreuves sur 6. Le poids n\'en fait pas partie.</p>' + b.ev.map(e => '<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + esc(e.n) + '<br><small class="mute">' + esc(e.d) + '</small></span><b class="' + (e.st === 'win' ? 'ok' : e.st === 'lose' ? 'ko' : 'mute') + '">' + (e.st === 'win' ? 'gagné' : e.st === 'lose' ? 'perdu' : 'à jouer') + '</b></div>').join('') + '</div>';
+  const ph = phaseOf(s); if (!ph || !ph.boss) return '';
+  const n = ph.boss, z = bossHp(n), b = z.b, bw = weekNo(s) === { 1: 4, 2: 8, 3: 12, 4: 15 }[n];
+  let h = '<div class="card bad"><div class="row sp"><h3>' + esc(b.B.n) + '</h3><span class="tag p">' + (b.beaten ? 'Battu !' : z.hp + ' PV sur 100') + '</span></div><div class="hp mt"><i style="width:' + z.hp + '%"></i></div>';
+  h += '<p class="mute mt" style="font-size:14px">Chaque séance de la phase lui retire des PV : <b style="color:var(--ink)">' + z.done + ' / ' + z.tot + '</b> faites (la moitié de ses PV). Épreuves gagnées : <b style="color:var(--ink)">' + b.wins + ' / 6</b>' + (bw ? '' : ', en semaine de boss (à partir du ' + esc(fDate(monday(ph.to), true)) + ')') + '. Il en faut 4. Le poids n\'en fait pas partie.</p>';
+  if (bw || b.wins) h += b.ev.map(e => '<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + esc(e.n) + '<br><small class="mute">' + esc(e.d) + '</small></span><b style="white-space:nowrap" class="' + (e.st === 'win' ? 'ok' : e.st === 'lose' ? 'ko' : 'mute') + '">' + (e.st === 'win' ? 'gagné' : e.st === 'lose' ? 'perdu' : 'à jouer') + '</b></div>').join('');
+  return h + '</div>';
 }
 function vToday() {
   const s = today(), c = cfg();
   if (s < PROG_START) {
     const n = diffD(s, PROG_START);
-    return topBar('Programme sport 2027', 'Départ lundi') + '<div class="card hot hero"><div class="row sp"><span class="tag l">J-' + n + '</span><span class="mute">21 déc. → 25 avr.</span></div><h2 class="t" style="margin-top:8px">Lundi 21 décembre, séance A</h2><p class="meta">Objectif : de ' + fmt(c.w0) + ' à 58 kg, soit ' + fmt(weeklyRate(c.w0), 2) + ' % de ton poids par semaine.</p><button class="btn2" data-a="preview" data-s="' + PROG_START + '" data-sl="am">Voir la séance A</button></div>' + syncLine() + setupCard() + morningCard(s, true) + '<div class="card"><h3>Matériel à prévoir</h3><div class="mt">' + ['Une balance (emporte la tienne au Maroc si tu peux)', 'Un mètre ruban de couture', 'Une mini-bande élastique', 'Des chaussures amorties pour la corde', 'Des bouchons d\'oreilles et un masque de nuit', 'Les horaires de ta salle au Maroc, surtout pendant le Ramadan'].map((x, i) => { const on = !!(c.mat || {})[i]; return '<button class="hab' + (on ? ' on' : '') + '" data-a="mat" data-i="' + i + '" aria-pressed="' + on + '"><span class="ck"></span><span class="tx"><b>' + esc(x) + '</b></span></button>'; }).join('') + '</div></div><div class="card"><h3>Commence à te peser dès maintenant</h3><p class="mute">Une pesée par matin : lundi, ta moyenne sur 7 jours sera déjà prête.</p></div>';
+    return topBar('Programme sport 2027', 'Départ lundi') + '<div class="card hot hero"><div class="row sp"><span class="tag l">J-' + n + '</span><span class="mute">21 déc. → 25 avr.</span></div><h2 class="t" style="margin-top:8px">Lundi 21 décembre, séance A</h2><p class="meta">Objectif : de ' + fmt(c.w0) + ' à 58 kg, soit ' + fmt(weeklyRate(c.w0), 2) + ' % de ton poids par semaine.</p><button class="btn2" data-a="preview" data-s="' + PROG_START + '" data-sl="am">Voir la séance A</button></div>' + syncLine() + notifPrompt() + coachCard(s) + setupCard() + morningCard(s, true) + '<div class="card"><h3>Matériel à prévoir</h3><div class="mt">' + ['Une balance (emporte la tienne au Maroc si tu peux)', 'Un mètre ruban de couture', 'Une mini-bande élastique', 'Des chaussures amorties pour la corde', 'Des bouchons d\'oreilles et un masque de nuit', 'Les horaires de ta salle au Maroc, surtout pendant le Ramadan'].map((x, i) => { const on = !!(c.mat || {})[i]; return '<button class="hab' + (on ? ' on' : '') + '" data-a="mat" data-i="' + i + '" aria-pressed="' + on + '"><span class="ck"></span><span class="tx"><b>' + esc(x) + '</b></span></button>'; }).join('') + '</div></div><div class="card"><h3>Commence à te peser dès maintenant</h3><p class="mute">Une pesée par matin : lundi, ta moyenne sur 7 jours sera déjà prête.</p></div>';
   }
   if (s > PROG_END) return vEnd();
   const p = planDay(s), w = weekNo(s), ph = phaseOf(s), mon = monday(s);
@@ -710,7 +720,7 @@ function vToday() {
     h += '<div class="card hot hero"><span class="tag l">Dimanche</span><h2 class="t" style="margin-top:8px">Repos complet + bilan</h2><p class="meta">' + (p.note ? esc(p.note) + ' ' : '') + 'Mesure ton tour de taille et ton tour de hanches ce matin, puis réponds aux 5 questions.</p><button class="btn' + (wk(mon).bilan ? '' : ' big') + '" data-a="tab" data-t="bilan">' + (wk(mon).bilan ? 'Revoir le bilan' : 'Faire le bilan') + '</button></div>';
   }
   if (dow(s) === 6 && (p.am || p.pm)) h += '<div class="card"><p>C\'est dimanche : jour du bilan.</p><button class="btn2" data-a="tab" data-t="bilan">' + (wk(mon).bilan ? 'Revoir le bilan' : 'Faire le bilan') + '</button></div>';
-  h += setup + lvlCard() + morningCard(s) + habCard(s) + bossCard(s) + duelCard(s);
+  h += letterCard(s) + setup + notifPrompt() + coachCard(s) + engageCard(s) + saveCard(s) + dayCard(s) + morningCard(s) + habCard(s) + lvlCard() + bossCard(s) + duelCard(s);
   h += '<p class="center mute mt">' + (diffD(s, PROG_END) ? plural(diffD(s, PROG_END), 'jour', 'jours') + ' avant le dimanche 25 avril' : 'Dernier jour : pesée finale') + '</p>';
   return h;
 }
@@ -720,7 +730,7 @@ function setupCard() {
 }
 function vEnd() {
   const s = PROG_END, a = avg7(s);
-  return topBar('Programme terminé', 'Bravo') + '<div class="card hot hero"><h2 class="t">Tu as tenu jusqu\'au 25 avril</h2><p class="meta">Moyenne sur 7 jours au 25 avril : ' + (a != null ? fmt(a) + ' kg' : '—') + '. ' + fmtN(xpTotal()) + ' XP, niveau ' + level(xpTotal()).n + '.</p></div><div class="card"><h3>La suite</h3><ul class="l"><li>Pour aller à 55 kg : on continue doucement (0,5 % par semaine), avec la même structure. Depuis 58 kg, 55 kg arrive vers début juillet, ou mi-juin à 0,75 % par semaine.</li><li>Ensuite, phase de reprise de muscle (12 à 16 semaines) : 4 séances de musculation, kettlebell 1 fois, volley 2 fois, corde 2 fois 15-20 min, mobilité tous les jours.</li><li>Test du genou toutes les 6 à 8 semaines, jusqu\'à moins de 5 % d\'écart.</li></ul></div>' + lvlCard();
+  return topBar('Programme terminé', 'Bravo') + '<div class="card hot hero"><h2 class="t">Tu as tenu jusqu\'au 25 avril</h2><p class="meta">Moyenne sur 7 jours au 25 avril : ' + (a != null ? fmt(a) + ' kg' : '—') + '. ' + fmtN(xpTotal()) + ' XP, niveau ' + level(xpTotal()).n + '.</p></div>' + letterCard(PROG_END) + '<div class="card"><h3>La suite</h3><ul class="l"><li>Pour aller à 55 kg : on continue doucement (0,5 % par semaine), avec la même structure. Depuis 58 kg, 55 kg arrive vers début juillet, ou mi-juin à 0,75 % par semaine.</li><li>Ensuite, phase de reprise de muscle (12 à 16 semaines) : 4 séances de musculation, kettlebell 1 fois, volley 2 fois, corde 2 fois 15-20 min, mobilité tous les jours.</li><li>Test du genou toutes les 6 à 8 semaines, jusqu\'à moins de 5 % d\'écart.</li></ul></div>' + lvlCard();
 }
 
 // ---------- Planning ----------
@@ -755,10 +765,11 @@ function vProg() {
   const t = today(), s = t > PROG_END ? PROG_END : t, c = cfg(), a = avg7(s), r = inProg(s) ? routeAt(s) : routeAt(PROG_START);
   const a14 = avg7(addD(s, -14));
   const rate = a != null && a14 != null ? (a14 - a) / a14 * 100 / 2 : null;
-  let h = topBar('Progrès', 'Tes courbes') + '<div class="card"><div class="row sp"><h3>Poids, moyenne sur 7 jours</h3></div><div class="stat mt"><div><b>' + fmt(a) + '</b><span>moyenne 7 jours</span></div><div><b class="c" style="color:var(--cyan)">' + fmt(r) + '</b><span>ligne de route</span></div><div><b class="' + (rate == null ? '' : rate > 1 ? 'wa' : rate >= 0.5 ? 'ok' : 'wa') + '">' + (rate == null ? '—' : fmt(rate, 2)) + '</b><span>% perdu par semaine</span></div></div><svg class="ch" id="ch-w" role="img" aria-label="Poids quotidien, moyenne sur 7 jours et ligne de route jusqu\'à 58 kg"></svg><p class="mute" style="font-size:14px">Points : pesées du jour. Ligne verte : ta moyenne sur 7 jours. Pointillés bleus : la ligne de route vers 58 kg. On ne choisit pas où part le gras : suis aussi ta taille et tes hanches.</p></div>';
+  let h = topBar('Progrès', 'Tes courbes') + waistCard() + '<div class="card"><div class="row sp"><h3>Poids, moyenne sur 7 jours</h3></div><div class="stat mt"><div><b>' + fmt(a) + '</b><span>moyenne 7 jours</span></div><div><b class="c" style="color:var(--cyan)">' + fmt(r) + '</b><span>ligne de route</span></div><div><b class="' + (rate == null ? '' : rate > 1 ? 'wa' : rate >= 0.5 ? 'ok' : 'wa') + '">' + (rate == null ? '—' : fmt(rate, 2)) + '</b><span>% perdu par semaine</span></div></div><svg class="ch" id="ch-w" role="img" aria-label="Poids quotidien, moyenne sur 7 jours et ligne de route jusqu\'à 58 kg"></svg><p class="mute" style="font-size:14px">Points : pesées du jour. Ligne verte : ta moyenne sur 7 jours. Pointillés bleus : la ligne de route vers 58 kg. On ne choisit pas où part le gras : suis aussi ta taille et tes hanches.</p>' + projHtml(s) + '</div>';
   // Mensurations
   const ms = (c.m0 ? [{ m: 'Départ', b: c.m0 }] : []).concat(WEEKS.filter(m => wk(m).bilan && (wk(m).bilan.waist || wk(m).bilan.hips)).map(m => ({ m, b: wk(m).bilan })));
   h += '<div class="card"><h3>Tour de taille et tour de hanches</h3>' + (ms.length ? '<div class="scroll mt"><table class="tbl"><thead><tr><th>Semaine</th><th>Taille</th><th>Hanches</th></tr></thead><tbody>' + ms.map(x => '<tr><td>' + esc(x.m === 'Départ' ? 'Départ' : weekLabel(x.m)) + '</td><td>' + fmt(x.b.waist) + ' cm</td><td>' + fmt(x.b.hips) + ' cm</td></tr>').join('') + '</tbody></table></div>' + (ms.length > 1 ? '<p class="mt">Depuis le début : taille <b>' + fmt((ms[ms.length - 1].b.waist || 0) - (ms[0].b.waist || 0)) + ' cm</b>, hanches <b>' + fmt((ms[ms.length - 1].b.hips || 0) - (ms[0].b.hips || 0)) + ' cm</b>.</p>' : '') : '<p class="mute mt">Elles se notent chaque dimanche, dans le bilan.</p>') + '</div>';
+  h += photoCard() + vicCard();
   // Charges
   const lifts = ['bss', 'dch', 'row1', 'rdl', 'mil', 'hex', 'step', 'lat', 'hip', 'lcurl', 'lext'].map(id => { const n = EX[id].n; const l = lastSets(n); return { n, best: bestKg(n, '2026-12-01', PROG_END), last: l ? l.sets.reduce((m, x) => Math.max(m, x.kg || 0), 0) : 0, date: l && l.date }; }).filter(x => x.best);
   const kbBest = bestKg('Swing à deux mains', '2026-12-01', PROG_END);
@@ -766,7 +777,7 @@ function vProg() {
   // Corde
   const rt = allTests('rope'), rw = WEEKS.filter(m => m <= monday(s)).map(m => { let sec = 0; for (let i = 0; i < 7; i++) { const z = day(addD(m, i)).ses || {}; ['am', 'pm'].forEach(sl => { if (z[sl] && z[sl].rope) sec += z[sl].rope; }); } return { m, sec }; });
   const rmax = Math.max(60, ...rw.map(x => x.sec));
-  h += '<div class="card"><h3>Corde à sauter</h3>' + (rt.length ? '<p class="mt">Tests sans pause : ' + rt.map(x => '<b>' + (x.boss ? '30 min réussies' : fSec(x.sec || 0)) + '</b> <span class="mute">(' + esc(fShort(x.date)) + ')</span>').join(' · ') + '</p>' : '<p class="mute mt">Premier test le vendredi 8 janvier.</p>') + '<div class="lbl">Temps de saut par semaine</div><div class="bars">' + rw.map(x => '<div class="r"><span class="mute">' + esc(wkS(x.m)) + '</span><div class="bar c"><i style="width:' + (x.sec / rmax * 100) + '%"></i></div><b class="num">' + (x.sec ? Math.round(x.sec / 60) + ' min' : '—') + '</b></div>').join('') + '</div><button class="btn2 mt" data-a="test" data-k="ropet">Faire un test de corde maintenant</button></div>';
+  h += '<div class="card"><h3>Corde à sauter</h3>' + (rt.length ? '<p class="mt">Tests sans pause : ' + rt.map(x => '<b>' + (x.boss ? '30 min réussies' : fSec(x.sec || 0)) + '</b> <span class="mute">(' + esc(fShort(x.date)) + ')</span>').join(' · ') + '</p>' : '<p class="mute mt">Premier test le vendredi 8 janvier.</p>') + '<div class="lbl">Temps de saut par semaine</div><div class="bars">' + rw.map(x => '<div class="r"><span class="mute">' + esc(wkS(x.m)) + '</span><div class="bar c"><i style="width:' + (x.sec / rmax * 100) + '%"></i></div><b class="num">' + (x.sec ? Math.round(x.sec / 60) + ' min' : '—') + '</b></div>').join('') + '</div><button class="btn2 mt" data-a="test" data-k="ropet">Faire un test de corde maintenant</button>' + ropeExtra() + '</div>';
   // Mobilité
   const mt = allTests('mob');
   h += '<div class="card"><h3>Mobilité</h3>' + (mt.length ? '<div class="scroll mt"><table class="tbl"><thead><tr><th>Mesure</th><th>' + esc(fShort(mt[0].date)) + '</th>' + (mt.length > 1 ? '<th>' + esc(fShort(mt[mt.length - 1].date)) + '</th>' : '') + '</tr></thead><tbody>' + MOB_T.map(m => { const a0 = mt[0].v[m.id], a1 = mt[mt.length - 1].v[m.id], better = mt.length > 1 && a0 != null && a1 != null && (m.up ? a1 > a0 : a1 < a0); return '<tr><td>' + esc(m.n) + '</td><td>' + (a0 != null ? fmt(a0, 0) + ' cm' : '—') + '</td>' + (mt.length > 1 ? '<td class="' + (better ? 'ok' : '') + '">' + (a1 != null ? fmt(a1, 0) + ' cm' : '—') + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>' + (mt.length > 1 ? '<p class="mt">Score du dernier test : <b>' + mobScore(mt[mt.length - 1], mt[mt.length - 2]) + ' mesures sur 8 en progrès</b>.</p>' : '') : '<p class="mute mt">Premier test le vendredi 8 janvier.</p>') + '<button class="btn2 mt" data-a="test" data-k="mobt">Faire les tests de mobilité maintenant</button></div>';
@@ -775,10 +786,11 @@ function vProg() {
   h += '<div class="card"><h3>Sommeil</h3><div class="lbl">Note moyenne de tes nuits, sur 10</div><div class="bars">' + sw.map(x => '<div class="r"><span class="mute">' + esc(wkS(x.m)) + '</span><div class="bar"><i style="width:' + ((x.v || 0) * 10) + '%"></i></div><b class="num">' + (x.v != null ? fmt(x.v) : '—') + '</b></div>').join('') + '</div><p class="mute" style="font-size:14px">Nuits difficiles déclarées au bilan : ' + (sw.filter(x => x.nights != null).map(x => esc(weekLabel(x.m)) + ' ' + x.nights).join(', ') || 'aucun bilan pour l\'instant') + '.</p></div>';
   // Jambes
   const kt = allTests('knee'), lk = kt[kt.length - 1], stg = kneeStage(t).stage, vol = VOLLEY[stg];
-  h += '<div class="card"><h3>Comparaison des deux jambes</h3>' + (lk ? '<p class="mt">Dernier test (' + esc(fShort(lk.date)) + ') : écart maximal <b class="' + (lk.max < 10 ? 'ok' : 'wa') + '">' + fmt(lk.max, 0) + ' %</b>. Objectif : moins de 10 %.</p><div class="scroll"><table class="tbl"><thead><tr><th>Test</th><th>Saine</th><th>Opérée</th><th>Écart</th></tr></thead><tbody>' + Object.keys(lk.v).map(k => '<tr><td>' + esc(KT[k].n) + '</td><td>' + fmt(lk.v[k][0], 0) + '</td><td>' + fmt(lk.v[k][1], 0) + '</td><td class="' + (lk.gaps[k] < 10 ? 'ok' : 'wa') + '">' + fmt(lk.gaps[k], 0) + ' %</td></tr>').join('') + '</tbody></table></div>' : '<p class="mute mt">Premiers tests (force) le jeudi 7 janvier.</p>') + '<div class="lbl">Étape de pivots : ' + ['aucun pivot', 'pivots lents', 'pivots rapides', 'pivots en jeu', 'matchs complets'][stg] + '</div><p><b>Volley avec ton ami, autorisé :</b> ' + esc(vol.ok) + '.<br><span class="mute">Pas encore : ' + esc(vol.no) + '.</span></p><button class="btn2 mt" data-a="test" data-k="knee">Faire un test du genou maintenant</button></div>';
+  h += '<div class="card"><h3>Comparaison des deux jambes</h3>' + (lk ? '<p class="mt">Dernier test (' + esc(fShort(lk.date)) + ') : écart maximal <b class="' + (lk.max < 10 ? 'ok' : 'wa') + '">' + fmt(lk.max, 0) + ' %</b>. Objectif : moins de 10 %.</p><div class="scroll"><table class="tbl"><thead><tr><th>Test</th><th>Saine</th><th>Opérée</th><th>Écart</th></tr></thead><tbody>' + Object.keys(lk.v).map(k => '<tr><td>' + esc(KT[k].n) + '</td><td>' + fmt(lk.v[k][0], 0) + '</td><td>' + fmt(lk.v[k][1], 0) + '</td><td class="' + (lk.gaps[k] < 10 ? 'ok' : 'wa') + '">' + fmt(lk.gaps[k], 0) + ' %</td></tr>').join('') + '</tbody></table></div>' : '<p class="mute mt">Premiers tests (force) le jeudi 7 janvier.</p>') + '<div class="lbl">Étape de pivots : ' + ['aucun pivot', 'pivots lents', 'pivots rapides', 'pivots en jeu', 'matchs complets'][stg] + '</div><p><b>Volley avec ton ami, autorisé :</b> ' + esc(vol.ok) + '.<br><span class="mute">Pas encore : ' + esc(vol.no) + '.</span></p><div class="lbl">Ton arbre de progression</div>' + kneeTree(t) + '<button class="btn2 mt" data-a="test" data-k="knee">Faire un test du genou maintenant</button></div>';
+  h += insightCard();
   // Records et points
   const sk = streakCalc(), bw = [1, 2, 3, 4].map(boss).filter(b => b.over || b.wins >= 4);
-  h += '<div class="card"><h3>Records et points</h3><div class="stat mt"><div><b>' + fmtN(xpTotal()) + '</b><span>XP</span></div><div><b>' + sk.best + '</b><span>meilleure série</span></div><div><b>' + bw.filter(b => b.beaten).length + '</b><span>' + (bw.filter(b => b.beaten).length > 1 ? 'boss battus' : 'boss battu') + '</span></div></div>' + (lifts.length ? '<p>' + lifts.slice(0, 4).map(x => esc(x.n) + ' : <b>' + fmt(x.best, 1) + ' kg</b>').join('<br>') + '</p>' : '') + '<p class="mute" style="font-size:14px">Les points récompensent la régularité, le sommeil, la mobilité et le repos. Jamais le poids.</p></div>';
+  h += '<div class="card"><h3>Records et points</h3><div class="stat mt"><div><b>' + fmtN(xpTotal()) + '</b><span>XP</span></div><div><b>' + sk.best + '</b><span>meilleure série</span></div><div><b>' + bw.filter(b => b.beaten).length + '</b><span>' + (bw.filter(b => b.beaten).length > 1 ? 'boss battus' : 'boss battu') + '</span></div></div>' + (lifts.length ? '<p>' + lifts.slice(0, 4).map(x => esc(x.n) + ' : <b>' + fmt(x.best, 1) + ' kg</b>').join('<br>') + '</p>' : '') + '<p class="mute" style="font-size:14px">Les points récompensent la régularité, le sommeil, la mobilité et le repos. Jamais le poids.</p><button class="btn2 mt" data-a="trophees">' + ICON.trophy + 'Trophées · ' + badgesOn().length + ' / ' + BADGES.length + '</button></div>';
   return h;
 }
 function lastSets(name, before) {
@@ -911,13 +923,13 @@ function vBilan() {
   } else {
     const done = wk(mon).bilan;
     if (done && !ui.bdEdit) {
-      h += '<div class="card hot"><h3>Bilan de la semaine ' + esc(weekLabel(mon)) + ' validé</h3><p class="mt">' + (wk(mon).out || []).map(l => '<b>' + esc(l[0]) + ' :</b> ' + esc(l[1])).join('<br>') + '</p><button class="btn2 mt" data-a="bdedit">Modifier mes réponses</button></div>';
+      h += weekSummary(mon) + '<div class="card hot"><h3>Bilan de la semaine ' + esc(weekLabel(mon)) + ' validé</h3><p class="mt">' + (wk(mon).out || []).map(l => '<b>' + esc(l[0]) + ' :</b> ' + esc(l[1])).join('<br>') + '</p><button class="btn2 mt" data-a="bdedit">Modifier mes réponses</button></div>';
     } else h += bilanForm(mon);
   }
   // historique
   const hist = WEEKS.filter(m => wk(m).bilan && m !== mon).reverse();
   if (hist.length) h += '<div class="card"><h3>Bilans précédents</h3>' + hist.map(m => { const b = wk(m).bilan; return '<details><summary>' + esc(weekLabel(m)) + ' · ' + esc(fShort(addD(m, 6))) + '</summary><p>Taille ' + fmt(b.waist) + ' cm · hanches ' + fmt(b.hips) + ' cm · ' + b.nights + ' nuits difficiles · énergie ' + b.energy + '/10</p><p class="mute">' + (wk(m).out || []).map(l => esc(l[0]) + ' : ' + esc(l[1])).join('<br>') + '</p></details>'; }).join('') + '</div>';
-  h += '<div class="card"><h3>Sauvegarde</h3><p class="mute">Le dimanche, après le bilan, c\'est un bon moment pour exporter une copie de tes données.</p><button class="btn2" data-a="settings">Ouvrir la sauvegarde</button></div>';
+  if (!HOSTED) h += '<div class="card"><h3>Sauvegarde</h3><p class="' + (saveAge() >= 8 ? 'wa' : 'mute') + '">' + esc(saveLine()) + ' Le dimanche, après le bilan, c\'est le bon moment pour en faire une.</p><button class="btn2 mt" data-a="backup">Sauvegarder maintenant</button></div>';
   return h;
 }
 function bilanForm(mon) {
@@ -925,12 +937,13 @@ function bilanForm(mon) {
   if (!ui.bd || ui.bd.mon !== mon) ui.bd = Object.assign({ mon, nights: null, hunger: null, energy: null, knee: null, frein: null, snore: false, waist: null, hips: null, choice: null, keepB: true }, prev, { mon });
   const b = ui.bd, n8 = (k, max) => '<div class="n11">' + Array.from({ length: max + 1 }, (_, i) => '<button data-a="bd" data-k="' + k + '" data-v="' + i + '" class="' + (b[k] === i ? 'on' : '') + '">' + i + '</button>').join('') + '</div>';
   const sc = sessCount(mon, addD(mon, 6)), a = avg7(addD(mon, 6));
-  let h = '<div class="card info"><p>Semaine ' + esc(weekLabel(mon)) + ' : <b>' + sc.done + ' / ' + sc.plan + '</b> séances, <b>' + habCount(mon) + '</b> habitudes, moyenne de poids <b>' + fmt(a) + ' kg</b>.</p></div>';
+  let h = weekSummary(mon);
   h += '<div class="card"><h3>1. Tes mesures de ce matin</h3><p class="mute">Taille à hauteur du nombril, debout, après une expiration normale. Hanches au plus large des fesses.</p><div class="grid2 mt"><div class="fld"><label for="bd-waist">Tour de taille (cm)</label><input class="inp" id="bd-waist" data-f="bd" data-k="waist" inputmode="decimal" type="text" value="' + (b.waist != null ? fmt(b.waist) : '') + '"></div><div class="fld"><label for="bd-hips">Tour de hanches (cm)</label><input class="inp" id="bd-hips" data-f="bd" data-k="hips" inputmode="decimal" type="text" value="' + (b.hips != null ? fmt(b.hips) : '') + '"></div></div></div>';
   h += '<div class="card"><h3>2. Combien de nuits difficiles cette semaine ?</h3><p class="mute">Endormissement long ou réveils qui t\'ont gêné.</p>' + n8('nights', 7) + '<button class="hab mt' + (b.snore ? ' on' : '') + '" data-a="bdt" data-k="snore"><span class="ck"></span><span class="tx"><b>On m\'a dit que je ronfle fort ou que j\'arrête de respirer la nuit</b></span></button></div>';
   h += '<div class="card"><h3>3. Faim et énergie</h3><div class="lbl">Combien de soirs la faim a gêné ton sommeil ?</div>' + n8('hunger', 7) + '<div class="lbl">Ton énergie sur la semaine (10 = en pleine forme)</div>' + n8('energy', 10) + '</div>';
   h += '<div class="card"><h3>4. Ton genou cette semaine</h3><div class="seg mt" style="flex-direction:column">' + [['ok', 'Rien à signaler, ou douleur de 0 à 2 qui passe dans l\'heure'], ['orange', 'Douleur de 3-4/10, ou gêne encore là le lendemain matin'], ['red', 'Gonflement, douleur à 5 ou plus, dérobement ou blocage']].map(([k, l]) => '<button data-a="bd" data-k="knee" data-v="' + k + '" class="' + (b.knee === k ? 'on' : '') + '" style="text-align:left">' + esc(l) + '</button>').join('') + '</div></div>';
   h += '<div class="card"><h3>5. Qu\'est-ce qui t\'a le plus freiné ?</h3><div class="seg mt">' + ['Rien', 'La fatigue', 'Le temps', 'La faim', 'La motivation', 'Le genou', 'Autre chose'].map(x => '<button data-a="bd" data-k="frein" data-v="' + esc(x) + '" class="' + (b.frein === x ? 'on' : '') + '">' + esc(x) + '</button>').join('') + '</div></div>';
+  h += '<div class="card"><h3>6. Ton engagement « si…, alors… » <span class="mute" style="font-size:15px;font-weight:600">(facultatif)</span></h3><p class="mute">Une règle simple contre ton point faible de la semaine. Elle s\'affichera chaque jour sur l\'écran Aujourd\'hui.</p><div class="seg mt" style="flex-direction:column">' + IFT.map(x => '<button data-a="bd" data-k="ift" data-v="' + esc(x) + '" class="' + (b.ift === x ? 'on' : '') + '" style="text-align:left">' + esc(x) + '</button>').join('') + '</div><div class="fld mt"><label for="bd-ift">Ou écris le tien</label><input class="inp" id="bd-ift" data-f="bdt2" data-k="ift" maxlength="120" placeholder="Si…, alors…" value="' + esc(b.ift && !IFT.includes(b.ift) ? b.ift : '') + '"></div></div>';
   const ready = b.nights != null && b.hunger != null && b.energy != null && b.knee && b.frein;
   if (ready) {
     const o = computeBilan(mon, b);
@@ -1123,10 +1136,11 @@ function mobForm() { const v = L.mv || {}; return '<h2>Tests de mobilité</h2><p
 function saveTest(kind, obj) { const s = L ? L.date : today(); updDay(s, d => { d.tests = d.tests || {}; d.tests[kind] = obj; }); }
 
 // ================= Feuilles (dialogues) =================
-function sheetWrap(h) { return '<div class="sheetbg" data-a="sheetbg"><div class="sheet" role="dialog" aria-modal="true">' + h + '</div></div>'; }
+function sheetWrap(h, full) { return '<div class="sheetbg' + (full ? ' full' : '') + '" data-a="sheetbg"><div class="sheet' + (full ? ' full' : '') + '" role="dialog" aria-modal="true">' + h + '</div></div>'; }
 function renderSheet() {
   const sh = $('sh'), x = ui.sheet;
   if (!x) { sh.innerHTML = ''; return; }
+  if (SHEETS[x.k]) { sh.innerHTML = sheetWrap(SHEETS[x.k](x), x.full); if (x.k === 'onb' && x.step === 3) setTimeout(sigInit, 30); return; }
   let h = '';
   if (x.k === 'check') {
     const v = x.v, f = x.f, g = (k, lab) => '<div class="lbl">' + lab + '</div><div class="n11">' + Array.from({ length: 11 }, (_, i) => '<button data-a="ck" data-k="' + k + '" data-v="' + i + '" class="' + (v[k] === i ? 'on' : '') + '">' + i + '</button>').join('') + '</div>';
@@ -1184,11 +1198,11 @@ function verdict(v, f, s, p) {
 // ================= Réglages =================
 function vSettings() {
   const c = cfg(), t = today();
-  return '<div class="row sp mb"><h2 style="margin:0">Réglages</h2><button class="ib" data-a="setclose" aria-label="Fermer">' + ICON.x + '</button></div>' + setupCard() +
+  return '<div class="row sp mb"><h2 style="margin:0">Réglages</h2><button class="ib" data-a="setclose" aria-label="Fermer">' + ICON.x + '</button></div>' + setupCard() + motivCard() +
     '<div class="card"><h3>Changement de balance</h3><p class="mute">Deux balances n\'affichent pas le même poids. Si tu changes de balance, pèse-toi ce matin sur la nouvelle, puis appuie ici : la ligne de route est décalée de l\'écart avec ta moyenne d\'hier.</p>' + (c.scale ? '<p class="mt">Décalage en cours : <b>' + (c.scale.off > 0 ? '+' : '') + fmt(c.scale.off) + ' kg</b> depuis le ' + esc(fDate(c.scale.date, true)) + '.</p>' : '') + '<button class="btn2 mt" data-a="scale">J\'ai changé de balance ce matin</button>' + (c.scale ? '<button class="lnk" data-a="scaleoff">Annuler le décalage</button>' : '') + '</div>' +
     '<div class="card"><h3>Sons pendant la séance</h3><p class="mute">Bips de fin de repos, de changement de phase, et métronome de corde. Ils se mélangent à ta musique sans la couper. En mode silencieux, ils ne sonnent pas : l\'écran clignote quand même à chaque fin de repos.</p><div class="seg mt"><button data-a="snd" data-v="1" class="' + (c.snd !== false ? 'on' : '') + '">Activés</button><button data-a="snd" data-v="0" class="' + (c.snd === false ? 'on' : '') + '">Coupés</button></div></div>' +
-    '<div class="card"><h3>Rappels</h3><p class="mute">L\'appli ne peut pas t\'envoyer de notifications : ' + (HOSTED ? 'une page web ouverte dans Claude' : 'une app web') + ' ne peut pas sonner quand elle est fermée. La solution : un fichier d\'agenda à ouvrir sur ton iPhone. Il ajoute des rappels jusqu\'au 25 avril : lever (' + esc(fWake(c.wake)) + '), séance de 10 h, dernière caféine à 12 h 30, séance du soir du lundi et du vendredi à 17 h 30 (corde ou marche, selon le planning), routine du soir à 22 h 15 et bilan du dimanche. Si ces rappels sont déjà dans ton agenda, n\'importe pas ce fichier : tu les aurais en double.</p><button class="btn2 cyan mt" data-a="ics">Télécharger les rappels (.ics)</button><p class="mute mt" style="font-size:14px" id="ics-msg"></p></div>' +
-    '<div class="card"><h3>Sauvegarde</h3><p class="mute">Exporte une copie de toutes tes données, et réimporte-la si besoin. À l\'import, la version la plus récente de chaque jour l\'emporte.</p><div class="grid2 mt"><button class="btn2" data-a="export">Exporter (.json)</button><button class="btn2" data-a="copy">Copier les données</button></div><div class="fld mt"><label for="in-imp">Importer un fichier de sauvegarde</label><input class="inp" id="in-imp" type="file" accept=".json,application/json" style="padding-top:10px"></div><details><summary>Ou coller le texte d\'une sauvegarde</summary><textarea class="inp" id="in-paste" placeholder="{ … }"></textarea><button class="btn2 mt" data-a="paste">Importer ce texte</button></details><p class="mute mt" style="font-size:14px" id="exp-msg"></p></div>' +
+    notifCard() + '<div class="card"><h3>Rappels dans ton agenda</h3><p class="mute">Une autre solution : un fichier d\'agenda à ouvrir sur ton iPhone, avec des rappels jusqu\'au 25 avril. Si tes rappels sont déjà dans Google Agenda, ou si tu actives les notifications, n\'importe pas ce fichier : tu les aurais en double.</p><button class="btn2 mt" data-a="ics">Télécharger les rappels (.ics)</button><p class="mute mt" style="font-size:14px" id="ics-msg"></p></div>' +
+    '<div class="card"><h3>Sauvegarde</h3><p class="mute">Exporte une copie de toutes tes données, et réimporte-la si besoin. À l\'import, la version la plus récente de chaque jour l\'emporte.</p>' + (HOSTED ? '' : '<p class="' + (saveAge() >= 8 ? 'wa' : 'ok') + '">' + esc(saveLine()) + '</p>') + '<div class="grid2 mt"><button class="btn2" data-a="export">Exporter (.json)</button><button class="btn2" data-a="copy">Copier les données</button></div><div class="fld mt"><label for="in-imp">Importer un fichier de sauvegarde</label><input class="inp" id="in-imp" type="file" accept=".json,application/json" style="padding-top:10px"></div><details><summary>Ou coller le texte d\'une sauvegarde</summary><textarea class="inp" id="in-paste" placeholder="{ … }"></textarea><button class="btn2 mt" data-a="paste">Importer ce texte</button></details><p class="mute mt" style="font-size:14px" id="exp-msg"></p></div>' +
     '<div class="card"><h3>Où sont tes données ?</h3>' + (S.mode === 'db' ? '<p>Dans le <b>stockage de ton compte Claude</b> lié à cette appli, dans un espace privé : personne d\'autre ne peut le lire, même si tu partages l\'appli. Une copie reste aussi dans le navigateur de cet appareil. Tu retrouves tout sur tes autres appareils connectés à ton compte.</p><p class="mute">État : ' + (S.synced ? 'synchronisé' : 'connexion en cours') + (S.dirty.size ? ', ' + S.dirty.size + ' modification(s) en attente' : '') + '.</p>' : HOSTED ? '<p><b>Sur cet appareil seulement</b>, dans le navigateur. Le stockage de ton compte Claude n\'est pas disponible ici (par exemple si tu n\'es pas connecté).</p>' : '<p><b>Sur ce téléphone seulement</b>, dans l\'app. Elles ne sont envoyées nulle part : personne d\'autre ne peut les lire.</p>') + (HOSTED ? '<p class="mute">Limites : sans connexion, l\'appli enregistre sur l\'appareil et synchronise plus tard. Si tu effaces les données du navigateur alors que le stockage en ligne n\'est pas joignable, la copie locale est perdue. Exporte une copie chaque dimanche.</p>' : '<p class="mute">Ouvre toujours l\'appli depuis son icône : ouverte dans Safari, elle a une mémoire séparée. Limites : tes données ne passent pas d\'un appareil à l\'autre, et elles peuvent être perdues si tu supprimes l\'app de l\'écran d\'accueil ou si tu effaces les données des sites dans les réglages de Safari. Exporte une copie chaque dimanche et garde-la dans Fichiers ou iCloud Drive.</p>') + '</div>' +
     '<div class="card"><h3>Le programme</h3><p class="mute">Du lundi 21 décembre 2026 au dimanche 25 avril 2027. Objectif : 58 kg, avec 0,5 à 1 % de perte par semaine au maximum. Les points ne récompensent jamais la vitesse de perte de poids, les repas sautés ni les séances en trop.</p>' + (c.kneeAlert ? '<button class="btn2 pink mt" data-a="kneeok">Lever l\'alerte genou (j\'ai consulté)</button>' : '') + '</div>';
 }
@@ -1220,6 +1234,558 @@ function importText(txt) {
   return n ? n + ' élément(s) importé(s).' : 'Rien de nouveau : tes données étaient déjà à jour.';
 }
 
+// ================= Lots 2 à 7 : rappels, journée, jeu, progrès, apparence, sauvegarde =================
+const APP_VER = '2026-12-18-lots';
+const WHATS_NEW = [
+  ['Rappels', 'De vraies notifications sur ton iPhone, même app fermée. Le message s\'adapte à ce que tu as déjà fait (Réglages > Notifications).'],
+  ['Aujourd\'hui', 'Ta journée en frise, 3 anneaux à fermer, la pesée en 2 touches, l\'eau au verre et le mot du coach.'],
+  ['Jeu', 'Course contre ton fantôme, boss avec barre de vie, 45 badges, des thèmes à débloquer et tes propres récompenses.'],
+  ['Progrès', 'Date d\'arrivée à 58 kg au rythme réel, photos avant/après, victoires hors balance, figures de corde, arbre du genou.'],
+  ['Motivation', 'Ton pourquoi, ton contrat signé du doigt, une lettre à ouvrir le 25 avril et le bouton « Pas envie aujourd\'hui ? ».'],
+  ['Sauvegarde', 'En une touche, avec un rappel quand la dernière a plus d\'une semaine.'],
+];
+XPV.parf = 20;
+const hm = m => Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '');
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const realToday = () => K(new Date());
+ICON.trophy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+ICON.ghost = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a8 8 0 0 0-8 8v12l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2L20 22V10a8 8 0 0 0-8-8zm-3 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>';
+ICON.bolt = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+ICON.lock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+ICON.bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
+
+// ---------- Lot 2 : notifications ----------
+// L'envoi est fait par un service planifié (dépôt GitHub, dossier push/). L'appli s'abonne, affiche un code
+// à transmettre une fois, et recopie l'état de ta journée pour que le message s'adapte (voir sw.js).
+const PUSH_PUB = 'BNze3-Fx_41tsRLaf0MTqHzZ2y_8X3aO6AlMTGsLtOc6W-B1QFBR7lfWqcYwYMNtAMaEZi8P9Kc8Gar0iGqSRDc';
+const PUSH_KINDS = [['lev', 'Lever et pesée', '7 h 30'], ['am', 'Séance du matin', '9 h, puis 10 h au Maroc'], ['caf', 'Dernière caféine', '12 h 30'], ['col', 'Collation', '16 h, les jours à double séance'], ['pm', 'Séance du soir', '19 h, puis 17 h 30 au Maroc'], ['rout', 'Routine du soir', '22 h 15'], ['bilan', 'Bilan et sauvegarde', 'le dimanche à 10 h']];
+const PS = { st: '', code: '', last: null };
+const pushOk = () => !HOSTED && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function u8(b) { const p = '='.repeat((4 - b.length % 4) % 4), r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); }
+function pushCode(sub) { const j = sub.toJSON(); return 'S27-' + b64u(JSON.stringify({ e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth, o: (cfg().push || {}).off || [] })); }
+const etatUrl = n => new URL('./' + n, document.baseURI).href;
+async function pushRefresh(re) {
+  if (!pushOk()) PS.st = 'na';
+  else if (Notification.permission === 'denied') PS.st = 'denied';
+  else {
+    try {
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('sw')), 4000))]);
+      const sub = await Promise.race([reg.pushManager.getSubscription(), new Promise((_, rej) => setTimeout(() => rej(new Error('sub')), 6000))]);
+      PS.st = sub && Notification.permission === 'granted' ? 'on' : 'off'; PS.code = sub ? pushCode(sub) : '';
+    } catch (e) { PS.st = 'off'; }
+  }
+  try { if ('caches' in window) { const c = await caches.open('sport27-etat'), r = await c.match(etatUrl('push-last.json')); PS.last = r ? await r.json() : null; } } catch (e) { }
+  if (re !== false) softRender();
+}
+function pushState() {
+  const s = today(), d = day(s), p = inProg(s) ? planDay(s) : { am: null, pm: null }, c = cfg(), h = d.hab || {};
+  const sl = (k, x) => x && SES[x.c] && !SES[x.c].opt && x.c !== 'TRV' ? { n: SES[x.c].n, h: routHour(s, k), done: DONE(slotStatus(s, k, x)) } : null;
+  const am = sl('am', p.am), pm = sl('pm', p.pm), bmon = dow(s) === 6 && s >= addD(PROG_START, 6) ? monday(s) : null, bdone = !!(bmon && wk(bmon).bilan);
+  const todo = (d.w == null ? 1 : 0) + (am && !am.done ? 1 : 0) + (pm && !pm.done ? 1 : 0) + (h.rout || !inProg(s) ? 0 : 1) + (bmon && !bdone ? 1 : 0);
+  return { v: 1, d: s, at: Date.now(), wake: fWake(c.wake), w: d.w != null, am, pm, hab: { rout: !!h.rout, caf: !!h.caf, lev: !!h.lev }, bdone, saveOld: saveAge() >= 6, streak: streakCalc().cur, todo, done: todo === 0 };
+}
+let pushT = 0;
+function syncPush() {
+  clearTimeout(pushT);
+  pushT = setTimeout(async () => {
+    try {
+      const st = pushState();
+      if (!HOSTED && 'caches' in window) { const c = await caches.open('sport27-etat'); await c.put(etatUrl('etat.json'), new Response(JSON.stringify(st), { headers: { 'content-type': 'application/json' } })); }
+      if (STANDALONE && navigator.setAppBadge && 'Notification' in window && Notification.permission === 'granted') { if (st.todo) await navigator.setAppBadge(st.todo); else await navigator.clearAppBadge(); }
+    } catch (e) { }
+  }, 400);
+}
+function notifCard() {
+  const c = cfg(), off = (c.push || {}).off || [];
+  let h = '<div class="card" id="notif"><h3>Notifications</h3>';
+  if (HOSTED) return h + '<p class="mute">Elles marchent seulement dans l\'app installée sur ton iPhone (dadoumss.github.io/sport27).</p></div>';
+  if (IOS && !STANDALONE) return h + '<p class="mute">Ouvre l\'app depuis son icône, sur l\'écran d\'accueil : c\'est là que les notifications s\'activent.</p></div>';
+  if (PS.st === 'na') return h + '<p class="mute">Ce navigateur ne gère pas les notifications.</p></div>';
+  if (PS.st === 'denied') return h + '<p>Les notifications sont refusées pour cette app.</p><p class="mute">Pour les autoriser : Réglages de l\'iPhone > Notifications > Sport 27.</p></div>';
+  if (PS.st !== 'on') return h + '<p class="mute">De vrais rappels sur ton iPhone, même app fermée : lever, séances, dernière caféine, collation, routine du soir et bilan. Le message s\'adapte à ce que tu as déjà fait, et une pastille sur l\'icône compte ce qui reste à faire.</p><button class="btn mt" data-a="notifon">Activer les notifications</button></div>';
+  const sent = c.push && c.push.shared === PS.code;
+  h += '<p class="ok"><b>Activées sur ce téléphone.</b></p><div class="lbl">Les rappels (touche pour couper ou rallumer)</div>' + PUSH_KINDS.map(([k, n, w]) => '<button class="hab' + (off.includes(k) ? '' : ' on') + '" data-a="notifk" data-k="' + k + '"><span class="ck"></span><span class="tx"><b>' + esc(n) + '</b><small class="mute">' + esc(w) + '</small></span></button>').join('');
+  h += '<div class="lbl">Ton code d\'activation</div><div class="code">' + esc(PS.code.slice(0, 34)) + '…</div><p class="' + (sent ? 'mute' : 'wa') + '" style="font-size:14px">' + (sent ? 'Code copié. S\'il n\'est pas encore chez Claude, envoie-le-lui.' : 'Copie ce code et envoie-le à Claude, une seule fois : il l\'ajoute au service d\'envoi. Si tu coupes ou rallumes un rappel, le code change : renvoie-le.') + '</p><div class="grid2"><button class="btn2 cyan" data-a="notifcopy">Copier le code</button><button class="btn2" data-a="notifshare">Partager</button></div><button class="btn2 mt" data-a="notiftest">Tester l\'affichage</button>';
+  h += '<p class="mute mt" style="font-size:14px">' + (PS.last ? 'Dernier rappel reçu : ' + esc(new Date(PS.last.at).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (« ' + esc(PS.last.t || '') + ' »).' : 'Aucun rappel reçu pour l\'instant.') + ' Un rappel peut arriver avec quelques minutes de retard.</p>';
+  return h + '</div>';
+}
+function notifPrompt() {
+  if (HOSTED || !STANDALONE || !pushOk()) return '';
+  const c = cfg();
+  if (PS.st === 'on' && !(c.push && c.push.shared)) return '<div class="card info"><h3>Dernière étape des rappels</h3><p class="mute">Copie ton code d\'activation et envoie-le à Claude : il l\'ajoute au service d\'envoi.</p><button class="btn2 cyan mt" data-a="notifcopy">Copier le code</button></div>';
+  if (PS.st !== 'off' || Notification.permission !== 'default' || (c.pushLater && today() < c.pushLater)) return '';
+  return '<div class="card info"><h3>Active tes rappels</h3><p class="mute">Ton iPhone sonnera aux bons moments : lever, séance, routine du soir. Le message s\'adapte à ce que tu as déjà fait.</p><button class="btn2 cyan mt" data-a="notifon">Activer les notifications</button><button class="lnk center" style="width:100%" data-a="notiflater">Plus tard</button></div>';
+}
+
+// ---------- Lot 3 : ta journée en un coup d'œil ----------
+function lastW(s) { for (let i = 1; i <= 21; i++) { const w = day(addD(s, -i)).w; if (w) return { w, s: addD(s, -i) }; } return null; }
+function dayItems(s) {
+  const d = day(s), h = d.hab || {}, p = inProg(s) ? planDay(s) : { am: null, pm: null }, c = cfg(), pre = s < MAROC, out = [];
+  const [wh, wm] = (c.wake || '07:30').split(':').map(Number);
+  const ses = (sl, x) => x && SES[x.c] && x.c !== 'TRV' ? { k: sl, m: sl === 'am' ? (pre ? 540 : 600) : (pre ? 1140 : 1050), n: SES[x.c].n, opt: !!SES[x.c].opt, done: DONE(slotStatus(s, sl, x)), act: 'start', sl } : null;
+  out.push({ k: 'lev', m: wh * 60 + wm, n: 'Lever, pesée, lumière', done: d.w != null && !!h.lum, act: 'rout', r: 'matin' });
+  const a = ses('am', p.am), pm = ses('pm', p.pm);
+  if (a) out.push(a);
+  if (dow(s) === 6 && s >= addD(PROG_START, 6)) out.push({ k: 'bil', m: 600, n: 'Bilan du dimanche', done: !!wk(monday(s)).bilan, act: 'tab', t: 'bilan' });
+  out.push({ k: 'caf', m: 750, n: 'Dernière caféine', sub: 'touche si c\'est bon', done: !!h.caf, act: 'hab', h: 'caf' });
+  if (a && pm && !a.opt && !pm.opt) out.push({ k: 'col', m: 960, n: 'Collation', sub: '« muscle » + fruit', act: null });
+  if (pm) out.push(pm);
+  out.push({ k: 'rout', m: 1335, n: 'Routine du soir', done: !!h.rout, act: 'rout', r: 'soir' });
+  out.push({ k: 'lit', m: 1380, n: 'Au lit, quand le sommeil vient', act: null });
+  return out.sort((x, y) => x.m - y.m);
+}
+function timelineHtml(s) {
+  const it = dayItems(s), isT = s === today(), now = nowMin();
+  let focus = -1; if (isT) it.forEach((x, i) => { if (focus < 0 && x.act && !x.done && x.m + 90 >= now) focus = i; });
+  return '<div class="tl mt">' + it.map((x, i) => {
+    const st = x.done ? 'done' : !isT ? '' : i === focus ? 'now' : x.m < now ? 'past' : '';
+    return '<button class="tli ' + st + '"' + (x.act ? ' data-a="tl" data-i="' + i + '"' : ' disabled') + '><span class="tt">' + hm(x.m) + '</span><span class="dot"></span><span class="tn">' + esc(x.n) + (x.sub && !x.done ? '<small> · ' + esc(x.sub) + '</small>' : '') + '</span>' + (x.done ? '<span class="ok tk">✓</span>' : st === 'now' && x.act ? ICON.r : '') + '</button>';
+  }).join('') + '</div>';
+}
+function ringsOf(s) {
+  const d = day(s), h = d.hab || {}, p = inProg(s) ? planDay(s) : { am: null, pm: null };
+  const sl = ['am', 'pm'].map(k => p[k] && SES[p[k].c] && !SES[p[k].c].opt ? DONE(slotStatus(s, k, p[k])) : null).filter(x => x !== null);
+  const pas = Math.min(1, (h.pas || 0) / stepGoal(s));
+  const move = sl.length ? sl.filter(Boolean).length / sl.length * 0.7 + pas * 0.3 : (dow(s) === 6 ? (h.rep ? 0.7 : 0) + pas * 0.3 : pas);
+  const rec = [h.lev, h.rout || d.mobDone, d.sl != null].filter(Boolean).length / 3;
+  const eau = Math.min(1, Math.max(h.eau ? 1 : 0, (d.eau || 0) / 10));
+  const fuel = ((h.ass ? 1 : 0) + eau + (h.caf ? 1 : 0)) / 3;
+  return { move, rec, fuel, perfect: move > 0.999 && rec > 0.999 && fuel > 0.999 };
+}
+function ringsSvg(r, big) {
+  const R = [[44, r.move, 'var(--lime)'], [34, r.rec, 'var(--cyan)'], [24, r.fuel, 'var(--orange)']];
+  return '<svg viewBox="0 0 100 100" class="rings' + (big ? ' big' : '') + '" aria-hidden="true">' + R.map(([rr, v, col]) => { const C = 2 * Math.PI * rr; return '<circle cx="50" cy="50" r="' + rr + '" stroke="' + col + '" opacity=".16"/><circle class="rg" cx="50" cy="50" r="' + rr + '" stroke="' + col + '" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - Math.min(1, v))).toFixed(1) + '" style="--c:' + C.toFixed(1) + '"/>'; }).join('') + '</svg>';
+}
+function eveningLine(s) {
+  if (s !== today()) return '';
+  const n = nowMin(), rout = !!(day(s).hab || {}).rout;
+  if (n >= 1080 && n < 1335 && !rout) return '<p class="eve mt">Routine du soir dans <b>' + hm(1335 - n).replace(' h', ' h').replace(/^0 h /, '') + (1335 - n < 60 ? ' min' : '') + '</b> · au lit vers 23 h</p>';
+  if (n >= 1335 && n < 1440 && !rout) return '<p class="eve mt"><b>C\'est l\'heure de la routine du soir.</b> Écrans coupés à 22 h 30.</p>';
+  return '';
+}
+function dayCard(s) {
+  const r = ringsOf(s);
+  return '<div class="card"><div class="row sp"><h3>Ta journée</h3>' + (r.perfect ? '<span class="tag l">Journée parfaite · +' + XPV.parf + ' XP</span>' : '<span class="mute" style="font-size:14px">ferme les 3 anneaux</span>') + '</div><div class="rw mt">' + ringsSvg(r) + '<div class="rl">' + [['Bouger', r.move, 'l', 'séance et pas'], ['Récupérer', r.rec, 'c', 'lever, routine, note de nuit'], ['Carburant', r.fuel, 'o', 'assiette, eau, caféine']].map(([n, v, cl, w]) => '<div><b class="rc ' + cl + '">' + n + ' <span class="num">' + Math.round(v * 100) + ' %</span></b><small class="mute">' + w + '</small></div>').join('') + '</div></div>' + eveningLine(s) + timelineHtml(s) + '</div>';
+}
+function coachLine(s) {
+  const d = day(s), p = inProg(s) ? planDay(s) : {}, sk = streakCalc(), n = diffD(PROG_START, s), bn = { 4: 1, 8: 2, 12: 3, 15: 4 }[weekNo(s)];
+  if (s < PROG_START) return 'J-' + diffD(s, PROG_START) + ' : pèse-toi chaque matin, et prépare ta tenue et ta kettlebell pour lundi 9 h.';
+  if (s === PROG_START) return 'Jour 1. Le seul objectif d\'aujourd\'hui : faire la séance, même imparfaite.';
+  if (d.sl != null && d.sl <= 4) return 'Nuit difficile : le check choisira une version plus légère. On n\'annule pas, on adapte.';
+  if (p.am && (p.am.boss || p.am.ropeTest)) return 'Jour de tests : vise ton meilleur, pas la perfection. Le boss se bat contre ton toi d\'avant.';
+  if (p.am && p.am.knee) return 'Test du genou aujourd\'hui : échauffe-toi bien, et sois honnête sur les sensations.';
+  if (inProg(s) && prevMissed(s) && p.am) return 'La dernière séance n\'a pas eu lieu ? Aujourd\'hui compte double : même 10 minutes, et la série repart.';
+  if (inProg(s) && !p.am && !p.pm) return 'Repos complet : il fait partie du programme. Marche, bilan, et c\'est tout.';
+  if (sk.cur >= 7 && sk.cur % 7 === 0) return sk.cur + ' séances d\'affilée. C\'est exactement comme ça qu\'on arrive au 25 avril.';
+  if (bn) return 'Semaine de boss : chaque séance lui retire des points de vie.';
+  const a = avg7(s), a10 = avg7(addD(s, -10));
+  if (n > 21 && a != null && a10 != null && a >= a10 - 0.1) return 'La balance stagne ? C\'est normal par moments. Regarde ta taille et tes photos, garde le cap : elle finit par suivre.';
+  const L0 = ['Commence. Les 5 premières minutes sont les plus dures, la suite vient toute seule.', 'Pas besoin d\'envie, juste de commencer : la motivation suit l\'action.', 'Ton seul adversaire : toi, la semaine dernière.', 'Une séance moyenne faite vaut mieux qu\'une séance parfaite ratée.', 'Dors, bouge un peu chaque jour, mange simple : c\'est tout le secret.', 'Chaque séance faite te rapproche du toi du 25 avril.', 'Le 25 avril arrivera de toute façon. Autant y arriver fier.', 'Jamais deux ratés de suite : c\'est la seule règle qui compte vraiment.'];
+  return L0[((n % L0.length) + L0.length) % L0.length];
+}
+function coachCard(s) {
+  const c = cfg();
+  return '<div class="coach"><span class="cav">' + ICON.bolt + '</span><div class="grow"><p>' + esc(coachLine(s)) + '</p>' + (c.why ? '<button class="why" data-a="whyopen">Ton pourquoi : « ' + esc(c.why.length > 64 ? c.why.slice(0, 62) + '…' : c.why) + ' »</button>' : '<button class="why" data-a="whyopen">Écris ton pourquoi : il te servira les jours sans envie ›</button>') + '</div></div>';
+}
+function engageCard(s) {
+  const pb = wk(addD(monday(s), -7)).bilan;
+  return pb && pb.ift ? '<div class="card info"><div class="lbl" style="margin-top:0">Ton engagement de la semaine</div><p><b>« ' + esc(pb.ift) + ' »</b></p></div>' : '';
+}
+function saveAge() { const c = cfg(); if (c.lastExport) return Math.max(0, diffD(c.lastExport.slice(0, 10), today())); return Math.max(0, diffD(PROG_START, today())); }
+function saveLine() { const c = cfg(), n = saveAge(); return c.lastExport ? 'Dernière sauvegarde : ' + (n === 0 ? 'aujourd\'hui' : n === 1 ? 'hier' : 'il y a ' + n + ' jours') + '.' : 'Aucune sauvegarde pour l\'instant.'; }
+function saveCard(s) {
+  if (HOSTED || s < addD(PROG_START, 7) || saveAge() < 8) return '';
+  return '<div class="card warn"><h3>Sauvegarde</h3><p class="mute">' + esc(saveLine()) + ' Tes données ne vivent que sur ce téléphone : une copie dans Fichiers ou iCloud Drive les protège.</p><button class="btn2 mt" data-a="backup">Sauvegarder maintenant</button></div>';
+}
+
+// ---------- Lot 4 : le jeu ----------
+const BADGES = [
+  ['Régularité', 'first', 'Premier pas', 'Ta première séance faite', o => o.ses >= 1],
+  ['Régularité', 's7', '7 séances', 'Une semaine de travail', o => o.ses >= 7],
+  ['Régularité', 's14', '14 séances', 'Deux semaines de travail', o => o.ses >= 14],
+  ['Régularité', 's30', '30 séances', 'L\'habitude est là', o => o.ses >= 30],
+  ['Régularité', 's60', '60 séances', 'Plus rien ne t\'arrête', o => o.ses >= 60],
+  ['Régularité', 's100', '100 séances', 'Machine', o => o.ses >= 100],
+  ['Régularité', 'sk7', 'Série de 7', '7 séances d\'affilée sans raté', o => o.best >= 7],
+  ['Régularité', 'sk21', 'Série de 21', '21 séances d\'affilée', o => o.best >= 21],
+  ['Régularité', 'sk50', 'Série de 50', '50 séances d\'affilée', o => o.best >= 50],
+  ['Régularité', 'back', 'Retour gagnant', 'Une séance faite juste après un raté', o => o.back >= 1],
+  ['Régularité', 'm10', 'Le minimum qui compte', 'Une version 10 minutes plutôt que rien', o => o.m10 >= 1],
+  ['Régularité', 'wk', 'Semaine complète', 'Toutes les séances prévues d\'une semaine', o => o.weekAll >= 1],
+  ['Régularité', 'wk4', '4 semaines complètes', 'Quatre semaines sans trou', o => o.weekAll >= 4],
+  ['Corde', 'r1', 'Première corde', 'Tes premières minutes de corde', o => o.rope > 0],
+  ['Corde', 'r60', '1 h de corde', 'Au total', o => o.rope >= 3600],
+  ['Corde', 'r300', '5 h de corde', 'Au total', o => o.rope >= 18000],
+  ['Corde', 'r600', '10 h de corde', 'Au total', o => o.rope >= 36000],
+  ['Corde', 'u5', '5 min sans pause', 'Au test de corde', o => o.unb >= 300],
+  ['Corde', 'u10', '10 min sans pause', 'Au test de corde', o => o.unb >= 600],
+  ['Corde', 'u20', '20 min sans pause', 'Au test de corde', o => o.unb >= 1200],
+  ['Corde', 'u30', '30 min : boss final', 'Les 30 minutes du 23 avril', o => o.r30],
+  ['Genou', 'k1', 'Premier test du genou', 'Ta référence est posée', o => o.k >= 1],
+  ['Genou', 'kg', 'Feu vert', 'Moins de 10 % d\'écart entre les jambes', o => o.kg],
+  ['Genou', 'kp1', 'Pivots lents', 'Étape 1 débloquée', o => o.stage >= 1],
+  ['Genou', 'kp2', 'Pivots rapides', 'Étape 2 débloquée', o => o.stage >= 2],
+  ['Genou', 'kp3', 'Retour au jeu', 'Étape 3 débloquée', o => o.stage >= 3],
+  ['Genou', 'kp4', 'Matchs complets', 'Étape 4 débloquée', o => o.stage >= 4],
+  ['Récupération', 'mob1', 'Souple', 'Première mobilité guidée', o => o.mob >= 1],
+  ['Récupération', 'mob30', '30 mobilités', 'Hanches, chevilles, dos : merci', o => o.mob >= 30],
+  ['Récupération', 'nuit7', 'Gardien du sommeil', '7 nuits protégées (lever, caféine, routine)', o => o.nuit >= 7],
+  ['Récupération', 'nuit30', '30 nuits protégées', 'Le sommeil comme pilier', o => o.nuit >= 30],
+  ['Récupération', 'lev14', 'Lève-tôt', '14 levers à heure fixe', o => o.lev >= 14],
+  ['Récupération', 'eau7', 'Hydraté', '7 jours à 2,5 L d\'eau', o => o.eau >= 7],
+  ['Récupération', 'pas10', 'Marcheur', '10 jours à l\'objectif de pas', o => o.pas >= 10],
+  ['Récupération', 'parf', 'Journée parfaite', 'Les 3 anneaux fermés', o => o.parf >= 1],
+  ['Récupération', 'parf7', '7 journées parfaites', 'Les 3 anneaux, 7 fois', o => o.parf >= 7],
+  ['Bilans et boss', 'b1', 'Premier bilan', 'Le rendez-vous du dimanche', o => o.bil >= 1],
+  ['Bilans et boss', 'b8', '8 bilans', 'La moitié du chemin', o => o.bil >= 8],
+  ['Bilans et boss', 'boss1', 'Boss 1 battu', 'Phase 1 · Réveil', o => o.boss[0]],
+  ['Bilans et boss', 'boss2', 'Boss 2 battu', 'Phase 2 · Accélération', o => o.boss[1]],
+  ['Bilans et boss', 'boss3', 'Boss 3 battu', 'Phase 3 · Intensité', o => o.boss[2]],
+  ['Bilans et boss', 'boss4', 'Boss final battu', 'Phase 4 · Sprint final', o => o.boss[3]],
+  ['Secrets', 'x_rep', 'Le repos aussi', '4 dimanches de repos respectés', o => o.rep >= 4, 1],
+  ['Secrets', 'x_dur', 'Increvable', 'Une séance faite après une nuit à 3/10 ou moins', o => o.dur >= 1, 1],
+  ['Secrets', 'x_ph', 'Miroir', 'Ta première photo de progression', o => o.photos >= 1, 1],
+  ['Secrets', 'x_vic', 'Ça se voit', '5 victoires hors balance', o => o.vic >= 5, 1],
+].map(([g, id, n, d, t, sec]) => ({ g, id, n, d, t, sec: !!sec }));
+function bctx() {
+  return mem('bctx', () => {
+    const t = today(), o = { ses: 0, m10: 0, rope: 0, mob: 0, nuit: 0, lev: 0, eau: 0, pas: 0, parf: 0, rep: 0, dur: 0, back: 0, vic: 0, weekAll: 0 };
+    for (let s = PROG_START; s <= t && s <= PROG_END; s = addD(s, 1)) {
+      const d = day(s), h = d.hab || {}, z = d.ses || {};
+      ['am', 'pm'].forEach(sl => { const x = z[sl]; if (x && x.done) { o.ses++; if (x.v === 'min10') o.m10++; o.rope += x.rope || 0; if (d.sl != null && d.sl <= 3) o.dur++; } });
+      if (z.am && z.am.done && prevMissed(s)) o.back++;
+      if (d.mobDone) o.mob++; if (h.lev && h.caf && h.rout) o.nuit++; if (h.lev) o.lev++;
+      if (habOn(s, 'eau')) o.eau++; if (habOn(s, 'pas')) o.pas++; if (ringsOf(s).perfect) o.parf++; if (dow(s) === 6 && h.rep) o.rep++;
+      o.vic += (d.vic || []).length;
+    }
+    WEEKS.forEach(m => { if (addD(m, 6) <= t) { const c = challenges(m)[0]; if (c && c.done) o.weekAll++; } });
+    const rt = allTests('rope'); o.unb = rt.reduce((m, x) => Math.max(m, x.sec || 0), 0); o.r30 = rt.some(x => x.boss);
+    const kt = allTests('knee'); o.k = kt.length; o.kg = kt.some(x => x.max != null && x.max < 10); o.stage = kneeStage(t).stage;
+    o.bil = WEEKS.filter(m => wk(m).bilan).length; o.boss = [1, 2, 3, 4].map(n => boss(n).beaten);
+    o.best = streakCalc().best; o.photos = PH.list ? PH.list.length : 0;
+    return o;
+  });
+}
+function badgesOn() { return mem('bdg', () => { const o = bctx(); return BADGES.filter(b => { try { return !!b.t(o); } catch (e) { return false; } }).map(b => b.id); }); }
+const THEMES = [['neon', 'Néon', 1], ['rose', 'Rose', 3], ['cyan', 'Glace', 6], ['or', 'Or « Légende »', 12]];
+function themeOf() { const c = cfg(), lv = level(xpTotal()).n, t = THEMES.find(x => x[0] === c.theme); return t && lv >= t[2] ? t[0] : 'neon'; }
+function bossHp(n) {
+  const ph = PHASES.find(p => p.boss === n); let tot = 0, done = 0;
+  for (let s = ph.from; s <= ph.to; s = addD(s, 1)) { const p = planDay(s); ['am', 'pm'].forEach(sl => { const x = p[sl]; if (!x || SES[x.c].opt) return; tot++; if (DONE(slotStatus(s, sl, x))) done++; }); }
+  const b = boss(n), hp = Math.max(0, Math.round(100 - (tot ? done / tot * 50 : 0) - b.wins / 6 * 50));
+  return { hp: b.beaten ? 0 : hp, done, tot, b, ph };
+}
+function rewardsHtml() {
+  const c = cfg(), rw = c.rewards || [], n = bctx().ses;
+  return '<h3 class="mt">Tes récompenses</h3><p class="mute" style="font-size:14px">Des vraies récompenses, liées à ta régularité (jamais au poids). Par exemple : 20 séances = un nouveau short de beach.</p>' + (rw.length ? rw.map((r, i) => '<div class="rwd' + (n >= r.k ? ' on' : '') + '"><div class="row sp"><b>' + esc(r.n) + '</b><span class="' + (n >= r.k ? 'ok' : 'mute') + '">' + (n >= r.k ? 'Débloquée !' : Math.min(n, r.k) + ' / ' + r.k + ' séances') + '</span></div><div class="bar mt"><i style="width:' + Math.min(100, n / r.k * 100) + '%"></i></div><button class="lnk sm" data-a="rwdel" data-i="' + i + '">Retirer</button></div>').join('') : '') + '<div class="fld mt"><label for="in-rw">Nouvelle récompense</label><input class="inp" id="in-rw" maxlength="60" placeholder="Ex. : un nouveau short de beach"></div><div class="seg">' + [10, 20, 30, 45, 60, 80].map(k => '<button data-a="rwadd" data-k="' + k + '">' + k + ' séances</button>').join('') + '</div>';
+}
+function trophSheet() {
+  const x = xpTotal(), lv = level(x), on = badgesOn(), c = cfg(), th = themeOf();
+  let h = '<div class="row sp"><h2 style="margin:0">Trophées</h2><span class="tag l">' + on.length + ' / ' + BADGES.length + '</span></div><p class="mute">Niveau ' + lv.n + ' · ' + esc(lv.rank) + ' · ' + fmtN(x) + ' XP</p>';
+  h += '<h3 class="mt">Thèmes de couleur</h3><div class="seg mt">' + THEMES.map(([id, n, need]) => '<button data-a="theme" data-v="' + id + '" class="' + (th === id ? 'on' : '') + '"' + (lv.n < need ? ' disabled' : '') + '>' + (lv.n < need ? ICON.lock.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"') + ' ' : '') + esc(n) + (lv.n < need ? ' · niv. ' + need : '') + '</button>').join('') + '</div>';
+  h += rewardsHtml();
+  let g0 = '';
+  h += '<h3 class="mt">Badges</h3><p class="mute" style="font-size:14px">Touche un badge gagné pour l\'afficher comme titre sous ton rang.</p>';
+  BADGES.forEach(b => {
+    if (b.g !== g0) { if (g0) h += '</div>'; h += '<div class="lbl">' + esc(b.g) + '</div><div class="bdg">'; g0 = b.g; }
+    const got = on.includes(b.id), hide = b.sec && !got;
+    h += '<button class="bd' + (got ? ' on' : '') + (c.title === b.id ? ' sel' : '') + '"' + (got ? ' data-a="title" data-v="' + b.id + '"' : ' disabled') + '><span class="bi">' + (got ? ICON.trophy : hide ? '?' : ICON.lock) + '</span><b>' + esc(hide ? 'Badge secret' : b.n) + '</b><small>' + esc(hide ? 'À découvrir' : b.d) + '</small></button>';
+  });
+  return h + '</div><button class="btn mt" data-a="sheetclose">Fermer</button>';
+}
+function seasonSheet(x) {
+  const ph = PHASES.find(p => p.id === x.id), i = PHASES.indexOf(ph), prev = PHASES[i - 1];
+  let h = '<div class="season"><div class="kick">Nouvelle saison</div><h2 style="font-size:40px">' + esc(ph.n) + '</h2><p class="mute">' + esc(fDate(ph.from, true)) + ' → ' + esc(fDate(ph.to, true)) + '</p><p class="mt">' + esc(ph.goal) + '</p>';
+  if (ph.boss) h += '<p class="mt"><b>Boss de fin de phase :</b> semaine du ' + esc(fDate(monday(ph.to), true)) + '. Tes séances lui retirent la moitié de ses points de vie, les épreuves de fin de phase font le reste.</p>';
+  if (prev && prev.to < today()) {
+    let dn = 0, pl = 0, xp = 0; for (let s = prev.from; s <= prev.to; s = addD(s, 1)) { xp += xpDay(s); const p = planDay(s); ['am', 'pm'].forEach(sl => { const z = p[sl]; if (!z || SES[z.c].opt) return; pl++; if (DONE(slotStatus(s, sl, z))) dn++; }); }
+    h += '<div class="card mt" style="margin-bottom:0"><div class="lbl" style="margin-top:0">Ta saison précédente · ' + esc(prev.n) + '</div><div class="stat" style="margin-bottom:0"><div><b>' + dn + ' / ' + pl + '</b><span>séances</span></div><div><b>' + fmtN(xp) + '</b><span>XP gagnés</span></div><div><b>' + streakCalc().best + '</b><span>meilleure série à ce jour</span></div></div></div>';
+  }
+  return h + '<button class="btn mt" data-a="sheetclose">C\'est parti</button></div>';
+}
+
+// ---------- Lot 5 : des progrès qui motivent ----------
+function projection(s) {
+  const pts = []; for (let i = 0; i <= 21; i++) { const x = addD(s, -i), a = avg7(x); if (a != null && x >= PROG_START) pts.push([-i, a]); }
+  if (pts.length < 14) return null;
+  const n = pts.length, sx = pts.reduce((m, p) => m + p[0], 0), sy = pts.reduce((m, p) => m + p[1], 0), sxx = pts.reduce((m, p) => m + p[0] * p[0], 0), sxy = pts.reduce((m, p) => m + p[0] * p[1], 0);
+  const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = avg7(s);
+  if (a <= TARGET) return { reached: 1 };
+  if (!(slope < -0.01)) return { flat: 1 };
+  const d = (a - TARGET) / -slope;
+  return { wk: -slope * 7, date: addD(s, Math.round(d)), lo: addD(s, Math.round(d / 1.3)), hi: addD(s, Math.round(d / 0.75)) };
+}
+function projHtml(s) {
+  const p = projection(s);
+  if (!p) return '<p class="mute mt" style="font-size:14px">La date d\'arrivée à 58 kg apparaît après 3 semaines de pesées.</p>';
+  if (p.reached) return '<p class="mt ok"><b>Ta moyenne est à 58 kg ou moins.</b> Objectif atteint.</p>';
+  if (p.flat) return '<p class="mt" style="font-size:15px">Sur 3 semaines, ta moyenne est stable : pas de projection fiable. C\'est normal par moments. Regarde ta taille, et garde le cap.</p>';
+  return '<p class="mt" style="font-size:15px">Au rythme des 3 dernières semaines (<b>−' + fmt(p.wk, 2) + ' kg par semaine</b>), tu atteins 58 kg vers le <b>' + esc(fDate(p.date, true)) + '</b> (entre le ' + esc(fShort(p.lo)) + ' et le ' + esc(fShort(p.hi)) + ').</p><p class="mute" style="font-size:13px">Une projection, pas une promesse : la perte ralentit souvent vers la fin. Aucun point n\'est lié à cette vitesse.</p>';
+}
+function waistCard() {
+  const c = cfg(), ms = (c.m0 ? [{ m: 'Départ', b: c.m0 }] : []).concat(WEEKS.filter(m => wk(m).bilan && wk(m).bilan.waist).map(m => ({ m, b: wk(m).bilan })));
+  if (!ms.length) return '<div class="card"><h3>Tour de taille</h3><p class="mute mt">Le meilleur juge de la perte de gras, bien plus que la balance. Tu le mesures le 21 décembre, puis chaque dimanche dans le bilan.</p></div>';
+  const f = ms[0].b, l = ms[ms.length - 1].b, dw = (l.waist || 0) - (f.waist || 0), dh = l.hips && f.hips ? l.hips - f.hips : null, one = ms.length < 2;
+  return '<div class="card hot"><div class="row sp"><h3>Tour de taille</h3><span class="mute" style="font-size:14px">le meilleur juge</span></div><div class="stat mt" style="margin-bottom:0"><div><b>' + fmt(l.waist) + '<small style="font-size:15px"> cm</small></b><span>dernière mesure</span></div><div><b class="' + (!one && dw < 0 ? 'ok' : '') + '">' + (one ? '—' : (dw > 0 ? '+' : '') + fmt(dw)) + '</b><span>cm depuis le départ</span></div><div><b class="' + (!one && dh < 0 ? 'ok' : '') + '">' + (one || dh == null ? '—' : (dh > 0 ? '+' : '') + fmt(dh)) + '</b><span>cm de hanches</span></div></div></div>';
+}
+// Photos : dans la base de données du téléphone (IndexedDB), jamais envoyées ailleurs.
+const PH = { list: null, urls: {}, side: 'f', cmp: 50, db: null };
+function phDb() { return PH.db || (PH.db = new Promise((res, rej) => { const r = indexedDB.open('sport27-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); }
+async function phTx(mode, fn) { const db = await phDb(); return new Promise((res, rej) => { const t = db.transaction('p', mode), q = fn(t.objectStore('p')); t.oncomplete = () => res(q ? q.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+async function phLoad() { try { PH.list = (await phTx('readonly', s => s.getAll())) || []; } catch (e) { PH.list = []; PH.err = 1; } memo = {}; softRender(); }
+const phUrl = p => PH.urls[p.id] || (PH.urls[p.id] = URL.createObjectURL(p.blob));
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image illisible')); i.src = url; });
+    const sc = Math.min(1, 1100 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); if (!blob) throw new Error('compression impossible');
+    return { blob, w: c.width, h: c.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addPhoto(file, side) {
+  try {
+    const r = await shrink(file), s = today(), o = { id: s + '-' + side, date: s, side, blob: r.blob, w: r.w, h: r.h, at: Date.now() };
+    await phTx('readwrite', st => st.put(o));
+    if (PH.urls[o.id]) { URL.revokeObjectURL(PH.urls[o.id]); delete PH.urls[o.id]; }
+    PH.list = (PH.list || []).filter(p => p.id !== o.id).concat([o]); PH.side = side; memo = {};
+    toast('Photo enregistrée sur ce téléphone.'); render();
+  } catch (e) { toast('Photo impossible : ' + (e && e.message || e)); }
+}
+function photoCard() {
+  const all = PH.list;
+  let h = '<div class="card"><div class="row sp"><h3>Photos de progression</h3><span class="mute" style="font-size:13px">sur ce téléphone</span></div>';
+  if (all === null) return h + '<p class="mute mt">Chargement…</p></div>';
+  const mine = all.filter(p => p.side === PH.side).sort((a, b) => a.date < b.date ? -1 : 1), last = all.reduce((m, p) => p.date > m ? p.date : m, ''), next = last ? addD(last, 14) : null;
+  h += '<p class="mute mt" style="font-size:14px">De face et de profil, toutes les 2 semaines : même lumière, même tenue, même heure. ' + (!last ? 'Commence par tes photos de départ.' : next <= today() ? '<b class="wa">C\'est le moment d\'en prendre de nouvelles.</b>' : 'Prochaines photos : ' + esc(fDate(next, true)) + '.') + '</p>';
+  h += '<div class="grid2 mt"><label class="btn2 cyan file">Photo de face<input type="file" accept="image/*" data-ph="f"></label><label class="btn2 cyan file">Photo de profil<input type="file" accept="image/*" data-ph="p"></label></div>';
+  if (all.length) {
+    h += '<div class="seg mt"><button data-a="phside" data-v="f" class="' + (PH.side === 'f' ? 'on' : '') + '">Face</button><button data-a="phside" data-v="p" class="' + (PH.side === 'p' ? 'on' : '') + '">Profil</button></div>';
+    if (mine.length >= 2) { const a = mine[0], b = mine[mine.length - 1]; h += '<div class="cmpph mt"><img src="' + phUrl(a) + '" alt="Photo du ' + esc(fShort(a.date)) + '"><div class="top" id="phtop" style="clip-path:inset(0 0 0 ' + PH.cmp + '%)"><img src="' + phUrl(b) + '" alt="Photo du ' + esc(fShort(b.date)) + '"></div><span class="l">' + esc(fShort(a.date)) + '</span><span class="r">' + esc(fShort(b.date)) + '</span></div><input type="range" class="rng" id="phrng" min="0" max="100" value="' + PH.cmp + '" aria-label="Glisse pour comparer avant et après">'; }
+    else if (mine.length === 1) h += '<p class="mute mt" style="font-size:14px">La comparaison avant/après apparaît dès ta 2e photo ' + (PH.side === 'f' ? 'de face' : 'de profil') + '.</p>';
+    h += '<div class="phs mt">' + mine.map(p => '<button data-a="phopen" data-id="' + p.id + '"><img src="' + phUrl(p) + '" alt="Photo du ' + esc(fShort(p.date)) + '"><span>' + esc(fShort(p.date)) + '</span></button>').join('') + '</div><button class="lnk" data-a="phsave">Enregistrer toutes mes photos dans Photos</button>';
+  }
+  if (PH.err) h += '<p class="wa mt" style="font-size:14px">Le stockage des photos n\'est pas disponible dans ce navigateur.</p>';
+  return h + '</div>';
+}
+const VIC = ['Ceinture un cran plus serrée', 'Un vêtement plus large', 'Escaliers sans souffler', 'Plus d\'énergie', 'Mieux dormi', 'Moins de grignotage', 'Genou plus solide', 'Un compliment reçu', 'Plus souple'];
+function vicCard() {
+  const all = []; for (const id in docs) if (id.startsWith('d-') && docs[id].vic) docs[id].vic.forEach(v => all.push([id.slice(2), v]));
+  all.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);
+  return '<div class="card"><div class="row sp"><h3>Victoires hors balance</h3><b class="ok num" style="font-size:24px">' + all.length + '</b></div><p class="mute" style="font-size:14px">Ce que la balance ne montre pas. Touche pour noter une victoire d\'aujourd\'hui.</p><div class="pills">' + VIC.map(v => '<button class="pill" data-a="vic" data-v="' + esc(v) + '">+ ' + esc(v) + '</button>').join('') + '</div><div class="row mt"><input class="inp" id="in-vic" maxlength="80" placeholder="Autre victoire…" aria-label="Autre victoire"><button class="btn2" style="width:auto;flex:none" data-a="vic">Ajouter</button></div>' + (all.length ? '<ul class="l mt">' + all.slice(0, 6).map(([d, v]) => '<li>' + esc(v) + ' <span class="mute">· ' + esc(fShort(d)) + '</span></li>').join('') + '</ul>' + (all.length > 6 ? '<p class="mute">… et ' + (all.length - 6) + ' de plus.</p>' : '') : '') + '</div>';
+}
+const FIGS = [['base', 'Saut de base, pieds joints', null, ''], ['alt', 'Pas alternés (jogging)', null, ''], ['boxer', 'Pas de boxeur', '2027-01-11', 'à partir de la phase 1'], ['knees', 'Montées de genoux', '2027-02-08', 'à partir de la phase 2'], ['side', 'Sauts latéraux (ski)', 'k1', 'après le test 1 du genou (pivots lents)'], ['cross', 'Croisés (bras croisés)', '2027-03-08', 'à partir de la phase 3'], ['du', 'Double sauts', 'k2', 'phase 3 et test du genou des pivots rapides réussi']];
+function figOpen(f, t) { const g = f[2]; if (!g) return true; if (g === 'k1') return kneeStage(t).stage >= 1; if (g === 'k2') return kneeStage(t).stage >= 2 && t >= '2027-03-08'; return t >= g; }
+function figsHtml() {
+  const t = today(), got = cfg().figs || {};
+  return '<div class="lbl">Figures à débloquer</div>' + FIGS.map(f => { const op = figOpen(f, t), g = got[f[0]]; return '<div class="fig' + (g ? ' on' : op ? '' : ' off') + '"><span class="fi">' + (g ? '✓' : op ? '' : ICON.lock) + '</span><span class="tx"><b>' + esc(f[1]) + '</b><small class="mute">' + (g ? 'acquise le ' + esc(fShort(g)) : op ? 'débloquée : essaie-la en fin de séance, 3 × 20 s' : esc(f[3])) + '</small></span>' + (op && !g ? '<button class="btn2" style="width:auto;flex:none;min-height:40px" data-a="fig" data-k="' + f[0] + '">Je l\'ai</button>' : '') + '</div>'; }).join('');
+}
+function ropeTotals() { let sec = 0; for (const k in docs) { if (!k.startsWith('d-')) continue; const z = docs[k].ses || {}; ['am', 'pm'].forEach(sl => { if (z[sl] && z[sl].rope) sec += z[sl].rope; }); } const u = allTests('rope').reduce((m, x) => Math.max(m, x.sec || 0), 0); return { sec, u }; }
+function kneeTree(t) {
+  const st = kneeStage(t).stage, res = allTests('knee');
+  const steps = [[0, 'Sans pivot', 'Force, réceptions, sauts en ligne droite', null], [1, 'Pivots lents', 'Déplacements latéraux lents, échanges à deux', 'k1'], [2, 'Pivots rapides', 'Déplacements rapides prévus, attaques en exercice', 'km'], [3, 'Pivots en jeu', '2 contre 2 sur demi-terrain, puis 1 à 2 sets', 'k2'], [4, 'Matchs complets', 'Volley et beach-volley sans restriction', 'k3']];
+  return '<div class="tree mt">' + steps.map(([n, nm, d, tid]) => { const kt = tid && KNEE_TESTS.find(k => k.id === tid), on = st >= n, cur = st + 1 === n, fail = tid ? res.filter(r => r.id === tid && !r.pass).length : 0; return '<div class="node' + (on ? ' on' : cur ? ' cur' : '') + '"><span class="nd">' + (on ? '✓' : n) + '</span><div class="grow"><b>' + esc(nm) + '</b><small class="mute">' + esc(d) + (kt && !on ? ' · ' + esc(kt.n) + ', le ' + esc(fShort(kt.date)) + ' au plus tôt' + (fail ? ' (à repasser 2 semaines après)' : '') : '') + '</small></div></div>'; }).join('') + '</div>';
+}
+function insights() {
+  const t = today(), days = []; for (let s = PROG_START; s < t && s <= PROG_END; s = addD(s, 1)) days.push(s);
+  if (days.length < 14) return null;
+  const out = [];
+  const g = [0, 0], b = [0, 0];
+  days.forEach(s => { const d = day(s), z = d.ses && d.ses.am; if (d.sl == null || !z || !z.done) return; const full = z.v === 'full', x = d.sl >= 7 ? g : b; x[1]++; if (full) x[0]++; });
+  if (g[1] >= 4 && b[1] >= 3) out.push('Les jours où ta nuit vaut 7/10 ou plus, tu fais la version complète ' + g[0] + ' fois sur ' + g[1] + ', contre ' + b[0] + ' sur ' + b[1] + ' après une nuit moyenne. Ton sommeil, c\'est ta séance d\'avant.');
+  const miss = [0, 0, 0, 0, 0, 0, 0], plan = [0, 0, 0, 0, 0, 0, 0];
+  days.forEach(s => { const p = planDay(s); if (!p.am || SES[p.am.c].opt) return; const st = slotStatus(s, 'am', p.am); plan[dow(s)]++; if (st === 'miss' || st === 'joker') miss[dow(s)]++; });
+  const wi = miss.indexOf(Math.max(...miss)); if (miss[wi] >= 2) out.push('Le ' + JOURS[wi] + ' est ton point faible : ' + miss[wi] + ' séances ratées sur ' + plan[wi] + '. Prépare ce jour-là dès la veille (tenue, horaire), ou décide d\'avance de faire la version 10 min.');
+  const r1 = [0, 0], r0 = [0, 0]; days.forEach(s => { const n = day(addD(s, 1)).sl; if (n == null) return; const x = (day(s).hab || {}).rout ? r1 : r0; x[0] += n; x[1]++; });
+  if (r1[1] >= 4 && r0[1] >= 3) { const a = r1[0] / r1[1], c = r0[0] / r0[1]; if (Math.abs(a - c) >= 0.5) out.push('Après une routine du soir, ta nuit vaut en moyenne ' + fmt(a) + '/10, contre ' + fmt(c) + '/10 sans. ' + (a > c ? 'Elle marche pour toi : garde-la.' : 'Pour l\'instant elle change peu de choses : garde surtout le lever fixe.')); }
+  const nm = {}; habList(t).forEach(h => nm[h.id] = h.n);
+  const rate = ['lev', 'lum', 'ass', 'pas', 'eau', 'caf', 'rout'].map(id => [id, days.filter(s => habOn(s, id)).length / days.length]).sort((x, y) => x[1] - y[1]);
+  const lo = rate[0], hi = rate[rate.length - 1];
+  const lc = x => /^[A-Z][a-zà-ÿ]/.test(x) ? x[0].toLowerCase() + x.slice(1) : x;
+  if (hi[1] > lo[1]) out.push('Ton habitude la plus solide : ' + lc(nm[hi[0]]) + ' (' + Math.round(hi[1] * 100) + ' % des jours). La plus fragile : ' + lc(nm[lo[0]]) + ' (' + Math.round(lo[1] * 100) + ' %). C\'est elle qui rapporte le plus à travailler.');
+  return out.slice(0, 3);
+}
+function insightCard() {
+  const l = insights();
+  return '<div class="card info"><h3>Ce qui marche pour toi</h3>' + (l && l.length ? '<ul class="l mt">' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<p class="mute mt">' + (l ? 'Pas encore de tendance nette : continue à noter tes nuits et tes habitudes.' : 'Reviens après 2 semaines : il faut un peu de données pour voir ce qui marche pour toi.') + '</p>') + '</div>';
+}
+function weekSummary(mon) {
+  const end = addD(mon, 6), sc = sessCount(mon, end), a = avg7(end), xw = xpWeek(mon), xp = mon > PROG_START ? xpWeek(addD(mon, -7)) : null;
+  let bd = null, bx = -1, rope = 0; const names = new Set(), nope = {};
+  for (let i = 0; i < 7; i++) { const s = addD(mon, i), x = xpDay(s), d = day(s), z = d.ses || {}; if (x > bx) { bx = x; bd = s; } ['am', 'pm'].forEach(sl => { const q = z[sl]; if (q && q.done) { rope += q.rope || 0; Object.keys(q.sets || {}).forEach(n => names.add(n)); } }); (d.nope || []).forEach(r => nope[r.r] = (nope[r.r] || 0) + 1); }
+  const recs = []; names.forEach(n => { const now = bestKg(n, mon, end), old = bestKg(n, '2026-12-01', addD(mon, -1)); if (old && now > old) recs.push(n + ' : ' + fmt(now, 1).replace(',0', '') + ' kg'); });
+  let h = '<div class="card info"><h3>Ta semaine en bref</h3><div class="stat mt" style="margin-bottom:8px"><div><b>' + sc.done + ' / ' + sc.plan + '</b><span>séances</span></div><div><b>' + habCount(mon) + '</b><span>habitudes</span></div><div><b>' + fmtN(xw) + '</b><span>XP' + (xp != null ? ' (avant ' + fmtN(xp) + ')' : '') + '</span></div></div>';
+  h += '<p>Moyenne de poids : <b>' + fmt(a) + ' kg</b>' + (rope ? ' · corde : <b>' + Math.round(rope / 60) + ' min</b>' : '') + '.</p>';
+  h += '<p><b>Ton meilleur moment :</b> ' + (recs.length ? 'record battu, ' + esc(recs[0]) + '.' : bx > 0 ? esc(fDate(bd, true)) + ', ta meilleure journée (' + bx + ' XP).' : 'la semaine prochaine sera la bonne.') + '</p>';
+  const nk = Object.keys(nope); if (nk.length) h += '<p class="mute" style="font-size:14px">« Pas envie » cette semaine : ' + esc(nk.map(k => k.toLowerCase() + (nope[k] > 1 ? ' ×' + nope[k] : '')).join(', ')) + '.</p>';
+  return h + '</div>';
+}
+function ropeExtra() { const r = ropeTotals(), g = cfg().figs || {}; return '<div class="lbl">Au total</div><div class="stat" style="margin-bottom:0"><div><b>' + Math.round(r.sec / 60) + '</b><span>min de corde</span></div><div><b>' + (r.u ? fSec(r.u) : '—') + '</b><span>record sans pause</span></div><div><b>' + Object.keys(g).length + ' / ' + FIGS.length + '</b><span>figures</span></div></div>' + figsHtml(); }
+function motivCard() { const c = cfg(); return '<div class="card"><h3>Motivation</h3><p class="mute">' + (c.why ? 'Ton pourquoi : « ' + esc(c.why) + ' »' : 'Pas encore de pourquoi.') + (c.sign ? ' Contrat signé le ' + esc(fDate(c.sign.date, true)) + '.' : '') + (c.letter ? ' Lettre au 25 avril scellée.' : '') + '</p><div class="grid2 mt"><button class="btn2" data-a="whyopen">Pourquoi, contrat, lettre</button><button class="btn2" data-a="trophees">Trophées et thèmes</button></div><button class="lnk" data-a="onbagain">Revoir l\'accueil</button></div>'; }
+function letterCard(s) { const c = cfg(); return c.letter && s >= PROG_END ? '<div class="card hot"><h3>Ta lettre est ouverte</h3><p class="mute">Écrite le ' + esc(fDate(c.letter.date, true)) + ', pour le toi d\'aujourd\'hui.</p><button class="btn2 mt" data-a="whyopen">La lire</button></div>' : ''; }
+const IFT = ['Si je rentre tard, alors je fais la version 10 min', 'Si j\'ai mal dormi, alors je fais la version allégée au lieu d\'annuler', 'Si j\'ai faim le soir, alors je prends un laitage vers 18 h 30', 'Si je n\'ai pas envie, alors je mets ma tenue et je fais juste l\'échauffement'];
+
+// ---------- Lot 6 : pourquoi, contrat, lettre, « pas envie », accueil ----------
+const WHY_IDEAS = ['Retrouver mon niveau d\'avant l\'opération', 'Rejouer au beach sans penser à mon genou', 'Me sentir bien dans mes vêtements', 'Être fier de moi le 25 avril'];
+const CONTRAT = ['faire ma séance, même en version 10 minutes les mauvais jours ;', 'ne jamais rater deux fois de suite ;', 'protéger mon sommeil : lever fixe et routine du soir ;', 'respecter mon jour de repos et mon genou ;', 'juger mes progrès sur ma moyenne et ma taille, pas sur la balance du jour.'];
+const NOPE = ['Fatigue', 'Pas le temps', 'Pas motivé', 'Une douleur', 'Stress', 'Autre chose'];
+const NOPE_TIP = { 'Fatigue': 'Le check choisira une version allégée ou une récupération : on adapte, on n\'annule pas.', 'Pas le temps': 'La version 10 minutes suffit à protéger ta série.', 'Pas motivé': 'Mets ta tenue et fais juste l\'échauffement. Si après 5 minutes tu veux arrêter, tu arrêtes : c\'est permis.', 'Une douleur': 'Si c\'est le genou (gonflement, dérobement, forte douleur) : pas d\'impact, et consulte. Sinon, la version récupération.', 'Stress': 'Une séance modérée fait baisser le stress. Commence doucement, la suite viendra.', 'Autre chose': 'Note-le, on en reparle au bilan de dimanche.' };
+function contratHtml(c) { return '<div class="contrat"><p>Du lundi 21 décembre au dimanche 25 avril, je m\'engage à :</p><ol>' + CONTRAT.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' + (c.sign ? '<img class="sig" src="' + c.sign.img + '" alt="Ta signature"><p class="mute" style="font-size:13px">Signé le ' + esc(fDate(c.sign.date, true)) + '.</p>' : '') + '</div>'; }
+function onbSheet(x) {
+  const c = cfg(), dots = '<div class="dots">' + [1, 2, 3].map(i => '<i class="' + (i === x.step ? 'on' : '') + '"></i>').join('') + '</div>';
+  if (x.step === 1) return dots + '<div class="kick">Avant de commencer</div><h2 style="font-size:36px">Ton pourquoi</h2><p class="mute">Pourquoi tu fais tout ça ? Une ou deux phrases, avec tes mots. Les jours sans envie, l\'app te les rappellera.</p><textarea class="inp mt" id="onb-why" maxlength="240" placeholder="Je le fais pour…">' + esc(x.why || c.why || '') + '</textarea><div class="pills">' + WHY_IDEAS.map(w => '<button class="pill" data-a="onbidea" data-v="' + esc(w) + '">' + esc(w) + '</button>').join('') + '</div><button class="btn mt" data-a="onbnext">Suivant</button><button class="lnk center" style="width:100%" data-a="onbskip">Plus tard</button>';
+  if (x.step === 2) { const n = (PH.list || []).filter(p => p.date === today()).length; return dots + '<div class="kick">Facultatif</div><h2 style="font-size:36px">Ta photo de départ</h2><p class="mute">De face et de profil. Elles restent sur ce téléphone, personne d\'autre ne les voit. Dans quelques semaines, tu seras content de les avoir.</p><div class="grid2 mt"><label class="btn2 cyan file">Photo de face<input type="file" accept="image/*" data-ph="f"></label><label class="btn2 cyan file">Photo de profil<input type="file" accept="image/*" data-ph="p"></label></div>' + (n ? '<p class="ok mt">' + plural(n, 'photo enregistrée', 'photos enregistrées') + '.</p>' : '') + '<button class="btn mt" data-a="onbnext">' + (n ? 'Suivant' : 'Passer cette étape') + '</button>'; }
+  return dots + '<div class="kick">Dernière étape</div><h2 style="font-size:36px">Ton contrat</h2>' + contratHtml({}) + '<div class="lbl">Signe du doigt</div><canvas id="sig" class="sigpad" aria-label="Zone de signature"></canvas><div class="row sp"><button class="lnk" data-a="sigclear">Effacer</button><span class="mute" style="font-size:13px">' + esc(fDate(today(), true)) + '</span></div><button class="btn mt" data-a="onbsign">Je signe</button><button class="lnk center" style="width:100%" data-a="onbdone">Signer plus tard</button>';
+}
+function whySheet() {
+  const c = cfg(), t = today(), open = t >= PROG_END;
+  let h = '<h2>Ton pourquoi</h2><textarea class="inp" id="why-txt" maxlength="240" placeholder="Je le fais pour…">' + esc(c.why || '') + '</textarea><button class="btn2 mt" data-a="whysave">Enregistrer</button>';
+  h += '<h3 class="mt">Ton contrat</h3>' + contratHtml(c) + (c.sign ? '' : '<button class="btn2 cyan mt" data-a="signnow">Signer mon contrat</button>');
+  h += '<h3 class="mt">Lettre à ton toi du 25 avril</h3>';
+  if (c.letter && !open) h += '<p class="mute">Écrite le ' + esc(fDate(c.letter.date, true)) + ' et scellée. Elle s\'ouvrira le dimanche 25 avril.</p>';
+  else if (c.letter) h += '<div class="contrat"><p class="mute" style="font-size:13px">Écrite le ' + esc(fDate(c.letter.date, true)) + '</p><p style="white-space:pre-wrap">' + esc(c.letter.txt) + '</p></div>';
+  else h += '<p class="mute">Écris au toi qui terminera le programme : ce que tu espères, ce que tu veux lui dire. Une fois scellée, elle ne s\'ouvre que le 25 avril.</p><textarea class="inp" id="let-txt" maxlength="2000" placeholder="Cher moi du 25 avril…"></textarea><button class="btn2 mt" data-a="letseal">Sceller la lettre</button>';
+  return h + '<button class="lnk center" style="width:100%" data-a="sheetclose">Fermer</button>';
+}
+function nopeSheet(x) {
+  const c = cfg();
+  return '<h2>Pas envie aujourd\'hui ?</h2><p class="mute">C\'est normal, ça arrive à tout le monde. Rappelle-toi pourquoi tu fais ça :</p>' + (c.why ? '<blockquote class="whyq">« ' + esc(c.why) + ' »</blockquote>' : '<p><button class="lnk" data-a="whyopen">Écrire ton pourquoi</button></p>') + '<div class="lbl">Qu\'est-ce qui bloque ? (noté pour ton bilan)</div><div class="seg">' + NOPE.map(r => '<button data-a="noper" data-v="' + esc(r) + '" class="' + (x.r === r ? 'on' : '') + '">' + esc(r) + '</button>').join('') + '</div>' + (x.r ? '<p class="mt">' + esc(NOPE_TIP[x.r]) + '</p>' : '') + '<button class="btn mt" data-a="nope10">Faire juste la version 10 min</button><button class="btn2 mt" data-a="nopego">Finalement, je fais la séance</button><button class="lnk center" style="width:100%" data-a="sheetclose">Fermer</button>';
+}
+function newsSheet() { return '<div class="kick" style="color:var(--lime);font-family:var(--cond);font-weight:800;text-transform:uppercase;letter-spacing:.06em">Nouvelle version</div><h2>Quoi de neuf</h2>' + WHATS_NEW.map(([t, d]) => '<div class="news"><b>' + esc(t) + '</b><p class="mute">' + esc(d) + '</p></div>').join('') + '<p class="mute" style="font-size:14px">Tes données (jambe, poids, séances) sont conservées.</p><button class="btn mt" data-a="sheetclose">Découvrir</button>'; }
+function photoSheet(x) {
+  const p = (PH.list || []).find(q => q.id === x.id); if (!p) return '<p>Photo introuvable.</p><button class="btn2 mt" data-a="sheetclose">Fermer</button>';
+  return '<span class="tag c">' + (p.side === 'f' ? 'Face' : 'Profil') + '</span><h2 style="margin-top:8px">' + esc(fDate(p.date, true)) + '</h2><img class="phbig" src="' + phUrl(p) + '" alt="Photo du ' + esc(fShort(p.date)) + '"><button class="btn2 mt" data-a="phshare" data-id="' + p.id + '">Enregistrer dans Photos ou partager</button><button class="btn2 pink mt" data-a="phdel" data-id="' + p.id + '">' + (x.confirm ? 'Confirmer : supprimer définitivement' : 'Supprimer') + '</button><button class="lnk center" style="width:100%" data-a="sheetclose">Fermer</button>';
+}
+const SHEETS = { onb: onbSheet, why: whySheet, nope: nopeSheet, news: newsSheet, troph: trophSheet, season: seasonSheet, photo: photoSheet };
+let sigStrokes = 0;
+function sigInit() {
+  const cv = $('sig'); if (!cv || cv.dataset.ok) return; cv.dataset.ok = 1; sigStrokes = 0;
+  const r = cv.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#c6ff33';
+  let on = false, lx = 0, ly = 0; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.addEventListener('pointerdown', e => { on = true; [lx, ly] = pt(e); cv.setPointerCapture(e.pointerId); g.beginPath(); g.arc(lx, ly, 1.2, 0, 7); g.fillStyle = '#c6ff33'; g.fill(); sigStrokes++; e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (!on) return; const [x, y] = pt(e); g.beginPath(); g.moveTo(lx, ly); g.lineTo(x, y); g.stroke(); lx = x; ly = y; e.preventDefault(); });
+  const end = () => { on = false; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+function sigData() { const cv = $('sig'); if (!cv) return null; const w = 360, h = Math.round(cv.height / cv.width * w), o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d').drawImage(cv, 0, 0, w, h); return o.toDataURL('image/png'); }
+function sfx(k) { if (!actx || cfg().snd === false) return; if (k === 'ok') beep(1175, 0.05); else chime(); }
+function afterRender() {
+  const de = document.documentElement, hr = new Date().getHours();
+  de.dataset.acc = themeOf(); de.classList.toggle('soir', hr >= 21 || hr < 5);
+  if (ui.tab !== ui.prevTab) { const a = $('app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter'); clearTimeout(ui.enterT); ui.enterT = setTimeout(() => a.classList.remove('enter'), 1400); ui.prevTab = ui.tab; }
+  syncPush();
+  clearTimeout(ui.bdgT); ui.bdgT = setTimeout(() => { try { rewardsCheck(); badgeCheck(); } catch (e) { console.error(e); } }, 700);
+}
+function badgeCheck() {
+  const c = cfg(), on = badgesOn(), lv = level(xpTotal()).n;
+  if (!c.badges) { updCfg(x => { x.badges = on; x.lvSeen = lv; }); return; }
+  const nw = on.filter(id => !c.badges.includes(id)), up = lv > (c.lvSeen || 1);
+  if (!nw.length && !up) return;
+  if ((L && !ui.liveHidden) || (ui.sheet && (ui.sheet.k === 'won' || ui.sheet.k === 'onb'))) return;
+  updCfg(x => { x.badges = on; x.lvSeen = Math.max(lv, x.lvSeen || 1); });
+  const b = nw.length ? BADGES.find(z => z.id === nw[0]) : null;
+  setTimeout(() => { if (up) toast('Nouveau rang : ' + RANKS[lv - 1] + ' !' + (b ? ' Et le badge « ' + b.n + ' ».' : '')); else if (b) toast('Badge débloqué : « ' + b.n + ' »' + (nw.length > 1 ? ' (+' + (nw.length - 1) + ')' : '') + '. Retrouve-le dans tes trophées.'); burst(); sfx('lvl'); }, 350);
+}
+function rewardsCheck() {
+  const c = cfg(), rw = c.rewards || [], n = bctx().ses, i = rw.findIndex(r => !r.ok && n >= r.k);
+  if (i < 0) return;
+  updCfg(x => { x.rewards[i].ok = today(); });
+  setTimeout(() => toast('Récompense débloquée : « ' + rw[i].n + ' ». Offre-la-toi, tu l\'as gagnée.'), 900);
+}
+function startup() {
+  if (ui.sheet || (L && !ui.liveHidden)) return;
+  const c = cfg();
+  if (!c.onb) { ui.sheet = { k: 'onb', step: 1, full: 1 }; renderSheet(); setTimeout(sigInit, 30); return; }
+  if (c.ver !== APP_VER) { updCfg(x => x.ver = APP_VER); ui.sheet = { k: 'news' }; renderSheet(); return; }
+  const ph = phaseOf(today()); if (ph && c.season !== ph.id) { updCfg(x => x.season = ph.id); ui.sheet = { k: 'season', id: ph.id }; renderSheet(); }
+}
+
+// ---------- Actions des lots ----------
+async function shareFiles(files, title) { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); return true; } return false; }
+const ACT2 = {
+  // notifications
+  notifon: () => {
+    audioInit(); if (!pushOk()) return;
+    let pr; try { pr = Notification.requestPermission(); } catch (e) { pr = new Promise(r => Notification.requestPermission(r)); }
+    Promise.resolve(pr).then(async perm => {
+      if (perm !== 'granted') { toast('Notifications refusées.'); pushRefresh(); return; }
+      toast('Activation en cours…');
+      const wait = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]);
+      const reg = await wait(navigator.serviceWorker.ready, 8000, 'l\'app n\'est pas encore prête'); let sub = await wait(reg.pushManager.getSubscription(), 8000, 'le service de notifications ne répond pas');
+      if (!sub) sub = await wait(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(PUSH_PUB) }), 20000, 'pas de réponse du service de notifications d\'Apple');
+      updCfg(c => { c.push = Object.assign({ off: [] }, c.push || {}, { at: Date.now() }); });
+      await pushRefresh(false); syncPush(); ui.set = true; render();
+      setTimeout(() => { const n = $('notif'); if (n) n.scrollIntoView({ block: 'start' }); }, 60);
+      toast('Notifications activées. Dernière étape : copier ton code.');
+    }).catch(e => { ui.sheet = { k: 'msg', t: 'Activation impossible', lines: ['Raison : ' + (e && e.message || e) + '.', 'Vérifie ta connexion, puis réessaie. En attendant, tes rappels Google Agenda restent actifs.'] }; renderSheet(); pushRefresh(); });
+  },
+  notiflater: () => { updCfg(c => c.pushLater = addD(today(), 3)); render(); },
+  notifk: d => { updCfg(c => { c.push = c.push || { off: [] }; const o = c.push.off || []; c.push.off = o.includes(d.k) ? o.filter(x => x !== d.k) : o.concat([d.k]); }); pushRefresh(); },
+  notifcopy: async () => {
+    if (!PS.code) await pushRefresh(false); if (!PS.code) { toast('Active d\'abord les notifications.'); return; }
+    const code = PS.code;
+    try { await navigator.clipboard.writeText(code); updCfg(c => { c.push = c.push || { off: [] }; c.push.shared = code; }); toast('Code copié : colle-le dans ta conversation avec Claude.'); render(); }
+    catch (e) { ui.sheet = { k: 'msg', t: 'Ton code d\'activation', lines: ['Sélectionne-le, copie-le et envoie-le à Claude :', code] }; renderSheet(); }
+  },
+  notifshare: async () => { if (!PS.code) await pushRefresh(false); const code = PS.code; if (!code) return; try { await navigator.share({ text: code }); updCfg(c => { c.push = c.push || { off: [] }; c.push.shared = code; }); render(); } catch (e) { } },
+  notiftest: async () => { try { const reg = await navigator.serviceWorker.ready; await reg.showNotification('Sport 27', { body: 'Les notifications s\'affichent bien sur ce téléphone.', icon: 'icons/icon-192.png', tag: 'test' }); toast('Notification affichée : regarde en haut de l\'écran.'); } catch (e) { toast('Échec : ' + (e && e.message || e)); } },
+  // journée
+  tl: d => {
+    const s = today(), x = dayItems(s)[+d.i]; if (!x || !x.act) return;
+    if (x.act === 'start') { const p = planDay(s)[x.sl]; if (x.done) ACT.preview({ s, sl: x.sl }); else if (L && L.date === s && L.slot === x.sl) ACT.resume(); else ACT.start({ s, sl: x.sl }); }
+    else if (x.act === 'rout') ACT.rout({ r: x.r });
+    else if (x.act === 'hab') ACT.hab({ h: x.h });
+    else if (x.act === 'tab') ACT.tab({ t: x.t });
+  },
+  wstep: d => { const i = $('in-w'); if (!i) return; const v = Math.round(((num(i.value) || (lastW(today()) || {}).w || cfg().w0) + (+d.d)) * 10) / 10; i.value = fmt(v); if (day(today()).w != null) CHG.w(i); },
+  wsave: () => { const i = $('in-w'); if (i) { audioInit(); CHG.w(i); sfx('ok'); } },
+  eau: d => { const s = today(); updDay(s, x => { x.eau = Math.max(0, Math.min(20, (x.eau || 0) + (+d.d))); }); if (+d.d > 0) { audioInit(); sfx('ok'); } render(); },
+  // jeu
+  trophees: () => { ui.sheet = { k: 'troph' }; renderSheet(); },
+  theme: d => { updCfg(c => c.theme = d.v); render(); },
+  title: d => { updCfg(c => c.title = c.title === d.v ? null : d.v); renderSheet(); render(); },
+  rwadd: d => { const i = $('in-rw'), n = i && i.value.trim(); if (!n) { toast('Écris d\'abord ta récompense.'); return; } updCfg(c => { c.rewards = (c.rewards || []).concat([{ n: n.slice(0, 60), k: +d.k }]); }); toast('Récompense ajoutée.'); renderSheet(); },
+  rwdel: d => { updCfg(c => { c.rewards = (c.rewards || []).filter((_, j) => j !== +d.i); }); renderSheet(); },
+  // progrès
+  phside: d => { PH.side = d.v; render(); },
+  phopen: d => { ui.sheet = { k: 'photo', id: d.id }; renderSheet(); },
+  phdel: async d => {
+    if (!ui.sheet.confirm) { ui.sheet.confirm = 1; renderSheet(); return; }
+    try { await phTx('readwrite', s => s.delete(d.id)); if (PH.urls[d.id]) { URL.revokeObjectURL(PH.urls[d.id]); delete PH.urls[d.id]; } PH.list = (PH.list || []).filter(p => p.id !== d.id); memo = {}; ui.sheet = null; render(); toast('Photo supprimée.'); } catch (e) { toast('Suppression impossible.'); }
+  },
+  phshare: async d => { const p = (PH.list || []).find(q => q.id === d.id); if (!p) return; try { const ok = await shareFiles([new File([p.blob], 'sport27-' + p.id + '.jpg', { type: 'image/jpeg' })], 'Photo de progression'); if (!ok) toast('Le partage de photos n\'est pas disponible ici.'); } catch (e) { } },
+  phsave: async () => { const l = PH.list || []; if (!l.length) return; try { const ok = await shareFiles(l.map(p => new File([p.blob], 'sport27-' + p.id + '.jpg', { type: 'image/jpeg' })), 'Photos de progression'); if (!ok) toast('Le partage de photos n\'est pas disponible ici.'); } catch (e) { } },
+  vic: d => { const i = $('in-vic'), t = (d.v || (i && i.value) || '').trim(); if (!t) { toast('Écris ta victoire, ou touche une des idées.'); return; } updDay(today(), x => { x.vic = (x.vic || []).concat([t.slice(0, 80)]); }); audioInit(); sfx('ok'); toast('Victoire notée.'); render(); },
+  fig: d => { updCfg(c => { c.figs = c.figs || {}; c.figs[d.k] = today(); }); audioInit(); sfx('ok'); render(); },
+  // pourquoi, contrat, lettre, pas envie
+  whyopen: () => { ui.sheet = { k: 'why' }; renderSheet(); },
+  whysave: () => { const t = $('why-txt'); updCfg(c => c.why = (t && t.value || '').trim().slice(0, 240)); toast('Pourquoi enregistré.'); render(); },
+  signnow: () => { ui.sheet = { k: 'onb', step: 3, full: 1, only: 1 }; renderSheet(); setTimeout(sigInit, 30); },
+  letseal: () => { const t = $('let-txt'), v = t && t.value.trim(); if (!v) { toast('Écris d\'abord ta lettre.'); return; } updCfg(c => c.letter = { txt: v.slice(0, 2000), date: today() }); toast('Lettre scellée jusqu\'au 25 avril.'); renderSheet(); },
+  onbidea: d => { const t = $('onb-why'); if (t) t.value = d.v; },
+  onbnext: () => { const x = ui.sheet; if (x.step === 1) { const t = $('onb-why'), v = t ? t.value.trim() : ''; if (!v) { toast('Écris une phrase, ou touche une des idées.'); return; } updCfg(c => c.why = v.slice(0, 240)); x.step = 2; if (PH.list === null) phLoad(); } else x.step = 3; renderSheet(); setTimeout(sigInit, 30); },
+  onbskip: () => { updCfg(c => { c.onb = 'skip'; c.ver = APP_VER; }); ui.sheet = null; render(); },
+  sigclear: () => { const cv = $('sig'); if (cv) { delete cv.dataset.ok; const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); sigInit(); } },
+  onbsign: () => { if (sigStrokes < 1) { toast('Signe du doigt dans le cadre.'); return; } const img = sigData(); updCfg(c => { c.sign = { img, date: today() }; c.onb = c.onb || 'ok'; c.ver = APP_VER; }); const only = ui.sheet && ui.sheet.only; ui.sheet = only ? { k: 'why' } : null; render(); audioInit(); burst(); sfx('lvl'); toast('Contrat signé. On se retrouve le 25 avril.'); },
+  onbdone: () => { updCfg(c => { c.onb = c.onb || 'ok'; c.ver = APP_VER; }); const only = ui.sheet && ui.sheet.only; ui.sheet = only ? { k: 'why' } : null; render(); },
+  nope: d => { ui.sheet = { k: 'nope', s: d.s, sl: d.sl, r: null }; renderSheet(); },
+  noper: d => { const x = ui.sheet; x.r = d.v; updDay(x.s, z => { z.nope = (z.nope || []).filter(q => q.sl !== x.sl).concat([{ sl: x.sl, r: d.v }]); }); renderSheet(); },
+  nope10: () => { const x = ui.sheet; ACT.start10({ s: x.s, sl: x.sl }); },
+  nopego: () => { const x = ui.sheet; ACT.start({ s: x.s, sl: x.sl }); },
+  onbagain: () => { ui.set = false; ui.sheet = { k: 'onb', step: 1, full: 1 }; render(); },
+  // sauvegarde
+  backup: async () => { try { const r = await saveFile('programme-sport-2027-sauvegarde-' + today() + '.json', exportText(), 'application/json'); updCfg(c => c.lastExport = new Date().toISOString()); render(); toast(r === 'shared' ? 'Sauvegarde partagée. Garde-la dans Fichiers ou iCloud Drive.' : 'Sauvegarde enregistrée.'); } catch (e) { toast(e && e.code === 'declined' ? 'Sauvegarde annulée.' : 'Sauvegarde impossible ici : utilise « Copier les données » dans les réglages.'); } },
+};
+const CHG2 = {
+  bdt2: el => { ui.bd[el.dataset.k] = el.value.slice(0, 120); },
+};
+document.addEventListener('change', e => { const el = e.target; if (el && el.dataset && el.dataset.ph && el.files && el.files[0]) { const f = el.files[0]; el.value = ''; addPhoto(f, el.dataset.ph).then(() => { if (ui.sheet && ui.sheet.k === 'onb') renderSheet(); }); } });
+document.addEventListener('input', e => { const el = e.target; if (el && el.id === 'phrng') { PH.cmp = +el.value; const t = $('phtop'); if (t) t.style.clipPath = 'inset(0 0 0 ' + PH.cmp + '%)'; } else if (el && el.dataset && el.dataset.f === 'bdt2') CHG2.bdt2(el); });
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushRefresh(); });
+
 // ================= Actions =================
 const ACT = {
   tab: d => { ui.tab = d.t; ui.move = null; ui.set = false; render(); window.scrollTo(0, 0); },
@@ -1228,7 +1794,7 @@ const ACT = {
   leg: d => { updCfg(c => c.leg = d.v); render(); },
   mat: d => { updCfg(c => { c.mat = c.mat || {}; c.mat[d.i] = !c.mat[d.i]; }); render(); },
   sl: d => { const s = today(); updDay(s, x => x.sl = +d.v); render(); },
-  hab: d => { const s = today(); updDay(s, x => { x.hab = x.hab || {}; x.hab[d.h] = !x.hab[d.h]; }); render(); },
+  hab: d => { const s = today(); updDay(s, x => { x.hab = x.hab || {}; x.hab[d.h] = !x.hab[d.h]; }); if ((day(s).hab || {})[d.h]) { audioInit(); sfx('ok'); } render(); },
   start: d => { if (L) { ui.sheet = { k: 'msg', t: 'Une séance est déjà en cours', lines: ['Termine-la ou abandonne-la depuis la croix en haut à gauche avant d\'en commencer une autre.'], ok: 'resume', okl: 'La reprendre' }; renderSheet(); return; } ui.sheet = { k: 'check', s: d.s, sl: d.sl, v: { s: day(d.s).sl != null ? day(d.s).sl : null, e: null, k: null }, f: {} }; render(); },
   start10: d => { if (L) { ACT.start(d); return; } ui.sheet = { k: 'check', s: d.s, sl: d.sl, v: { s: day(d.s).sl != null ? day(d.s).sl : null, e: null, k: null }, f: {}, forced: 'min10' }; render(); },
   startsans: d => { if (L) { ACT.start(d); return; } ui.sheet = { k: 'check', s: d.s, sl: d.sl, v: { s: day(d.s).sl != null ? day(d.s).sl : null, e: null, k: null }, f: {}, code: 'SANS' }; render(); },
@@ -1359,7 +1925,7 @@ const ACT = {
     const nx = Object.assign({}, o.next);
     if (b.choice === 'carb') { nx.carb = carried(mon, 'carb', 0) - 0.5; o.lines.push(['Changement choisi', '½ poing de carburant en moins au déjeuner.']); }
     if (b.choice === 'steps') { nx.steps = carried(mon, 'steps', 0) + 2000; o.lines.push(['Changement choisi', '2 000 pas de plus par jour.']); }
-    updWk(mon, w => { w.bilan = { waist: b.waist, hips: b.hips, nights: b.nights, snore: !!b.snore, hunger: b.hunger, energy: b.energy, knee: b.knee, frein: b.frein, choice: b.choice || null, at: Date.now() }; w.feu = o.feu; w.next = nx; w.out = o.lines; });
+    updWk(mon, w => { w.bilan = { waist: b.waist, hips: b.hips, nights: b.nights, snore: !!b.snore, hunger: b.hunger, energy: b.energy, knee: b.knee, frein: b.frein, choice: b.choice || null, ift: b.ift ? String(b.ift).slice(0, 120) : null, at: Date.now() }; w.feu = o.feu; w.next = nx; w.out = o.lines; });
     if (b.knee === 'red') updCfg(c => { if (!c.kneeAlert) c.kneeAlert = { since: addD(mon, 6) }; });
     ui.bdEdit = false; ui.bd = null; render(); window.scrollTo(0, 0); toast('Bilan validé : +' + XPV.bilan + ' XP.');
   },
@@ -1373,8 +1939,8 @@ const ACT = {
   m0: () => { const a = num($('m0-w').value), b = num($('m0-h').value); if (!a || !b) { toast('Note les deux mesures en cm.'); return; } updCfg(c => c.m0 = { waist: a, hips: b, date: today() }); render(); toast('Mesures de départ enregistrées.'); },
   scaleoff: () => { updCfg(c => { delete c.scale; }); render(); },
   ics: async () => { const m = $('ics-msg'); if (m) m.textContent = ''; try { const r = await saveFile('rappels-programme-sport-2027.ics', icsText(), 'text/calendar'); if (m) m.textContent = r === 'shared' ? 'Fichier partagé. Enregistre-le dans Fichiers, ouvre-le, puis « Tout ajouter » pour l\'ajouter à ton calendrier.' : 'Fichier proposé. Sur iPhone, ouvre-le puis « Tout ajouter » pour l\'ajouter à ton calendrier.'; } catch (e) { if (m) m.textContent = e && e.code === 'declined' ? (HOSTED ? 'Téléchargement annulé.' : 'Partage annulé.') : (HOSTED ? 'Le téléchargement n\'est pas disponible dans cette vue. Ouvre l\'appli dans un navigateur, ou demande à Claude d\'ajouter ces rappels à ton agenda.' : 'Impossible d\'enregistrer le fichier ici.'); } },
-  export: async () => { const m = $('exp-msg'); if (m) m.textContent = ''; try { const r = await saveFile('programme-sport-2027-sauvegarde-' + today() + '.json', exportText(), 'application/json'); if (m) m.textContent = r === 'shared' ? 'Sauvegarde partagée. Garde-la dans Fichiers ou iCloud Drive.' : r === 'downloaded' ? 'Sauvegarde téléchargée.' : 'Sauvegarde proposée au téléchargement.'; } catch (e) { if (m) m.textContent = e && e.code === 'declined' ? (HOSTED ? 'Téléchargement annulé.' : 'Partage annulé.') : 'L\'enregistrement n\'est pas disponible ici : utilise « Copier les données » et colle le texte dans une note.'; } },
-  copy: async () => { const m = $('exp-msg'); try { await navigator.clipboard.writeText(exportText()); if (m) m.textContent = 'Données copiées : colle-les dans une note pour les garder.'; } catch (e) { if (m) m.textContent = 'La copie a été refusée par le navigateur.'; } },
+  export: async () => { const m = $('exp-msg'); if (m) m.textContent = ''; try { const r = await saveFile('programme-sport-2027-sauvegarde-' + today() + '.json', exportText(), 'application/json'); updCfg(c => c.lastExport = new Date().toISOString()); if (m) m.textContent = r === 'shared' ? 'Sauvegarde partagée. Garde-la dans Fichiers ou iCloud Drive.' : r === 'downloaded' ? 'Sauvegarde téléchargée.' : 'Sauvegarde proposée au téléchargement.'; } catch (e) { if (m) m.textContent = e && e.code === 'declined' ? (HOSTED ? 'Téléchargement annulé.' : 'Partage annulé.') : 'L\'enregistrement n\'est pas disponible ici : utilise « Copier les données » et colle le texte dans une note.'; } },
+  copy: async () => { const m = $('exp-msg'); try { await navigator.clipboard.writeText(exportText()); updCfg(c => c.lastExport = new Date().toISOString()); if (m) m.textContent = 'Données copiées : colle-les dans une note pour les garder.'; } catch (e) { if (m) m.textContent = 'La copie a été refusée par le navigateur.'; } },
   paste: () => { const t = $('in-paste'); const r = importText(t ? t.value : ''); const m = $('exp-msg'); if (m) m.textContent = r; else toast(r); },
 };
 function finishSession(early) {
@@ -1435,6 +2001,7 @@ const CHG = {
   note: el => { L.note = el.value.slice(0, 500); saveLive(); },
   bd: el => { ui.bd[el.dataset.k] = num(el.value); },
 };
+Object.assign(ACT, ACT2);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = ACT[b.dataset.a]; if (!f) return;
@@ -1459,6 +2026,7 @@ function boot(data) {
   if (data && data.bd) ui.bd = data.bd;
   render();
   initDb();
+  pushRefresh(); phLoad(); setTimeout(startup, 700);
 }
 if (!HOSTED && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => { });
