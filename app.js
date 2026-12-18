@@ -27,7 +27,7 @@ const day = s => docs['d-' + s] || {};
 const updDay = (s, fn) => upd('d-' + s, fn);
 const wk = m => docs['w-' + m] || {};
 const updWk = (m, fn) => upd('w-' + m, fn);
-const cfg = () => Object.assign({ leg: '', wake: '07:30', w0: 68 }, docs.cfg || {});
+const cfg = () => Object.assign({ leg: '', wake: '07:30', w0: 68, snd: true, met: false, bpm: 120 }, docs.cfg || {});
 const updCfg = fn => upd('cfg', fn);
 
 function queue(id) { if (!S.col) return; S.dirty.add(id); clearTimeout(S.qt); S.qt = setTimeout(flush, 700); }
@@ -884,10 +884,34 @@ function bilanForm(mon) {
 
 // ================= Séance guidée =================
 let actx = null;
-function audioInit() { try { if (!actx) { const A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } if (actx && actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } }
-function beep(f, d, n) { if (!actx) return; try { for (let i = 0; i < (n || 1); i++) { const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + i * (d + 0.08); o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.start(t0); o.stop(t0 + d + 0.02); } } catch (e) { } }
+function audioInit() { try { if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient'; } catch (e) { } try { if (!actx) { const A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } if (actx && actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } }
+function beep(f, d, n) { if (!actx || cfg().snd === false) return; try { for (let i = 0; i < (n || 1); i++) { const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + i * (d + 0.08); o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.start(t0); o.stop(t0 + d + 0.02); } } catch (e) { } }
 let wakeLock = null;
 async function keepAwake() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) { wakeLock = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && L && !ui.liveHidden) { keepAwake(); audioInit(); } });
+// Flash plein écran : se voit même quand la musique couvre les bips.
+function flash(txt, cls) { const f = document.createElement('div'); f.className = 'flash' + (cls ? ' ' + cls : ''); f.setAttribute('aria-hidden', 'true'); f.innerHTML = '<b>' + esc(txt) + '</b>'; document.body.appendChild(f); setTimeout(() => f.remove(), cls && cls.indexOf('sm') >= 0 ? 800 : 1300); }
+// Métronome de corde : petits clics programmés à l'avance, seulement pendant les phases de saut.
+let metNext = null;
+function click(t0) { try { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 1500; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04); o.start(t0); o.stop(t0 + 0.05); } catch (e) { } }
+function metro(stIv, s0) {
+  const c = cfg();
+  if (!actx || !c.met || c.snd === false || !stIv.rope || !L.tm || !L.tm.run || s0.done || s0.ph.k !== 'on') { metNext = null; return; }
+  const iv = 60 / (c.bpm || 120), now = actx.currentTime, lim = now + Math.min(0.4, s0.left);
+  if (metNext == null || metNext < now) metNext = now + 0.05;
+  while (metNext < lim) { click(metNext); metNext += iv; }
+}
+function metBlock() { const c = cfg(); return '<div class="met"><button class="btn2" data-a="metbpm" data-d="-5" aria-label="Moins vite">−</button><button class="btn2' + (c.met ? ' on' : '') + '" data-a="mettog">' + (c.met ? 'Métronome · ' + c.bpm + '/min' : 'Métronome coupé') + '</button><button class="btn2" data-a="metbpm" data-d="5" aria-label="Plus vite">+</button></div>' + (c.met && c.snd === false ? '<p class="mute" style="font-size:14px">Les sons sont coupés dans les réglages : le métronome ne sonnera pas.</p>' : ''); }
+function chime() { if (!actx || cfg().snd === false) return; try { [660, 880, 1320].forEach((f, i) => { const t0 = actx.currentTime + i * 0.11, o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22); o.start(t0); o.stop(t0 + 0.25); }); } catch (e) { } }
+// Éclats néon de fin de séance (rien si « Réduire les animations » est activé sur l'iPhone).
+function burst() {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dp = window.devicePixelRatio || 1, c = document.createElement('canvas'); c.className = 'burst'; const W = c.width = innerWidth * dp, H = c.height = innerHeight * dp; document.body.appendChild(c);
+  const x = c.getContext('2d'), cols = ['#c6ff33', '#33e7ff', '#ff3d8d', '#ffab38', '#f3f5f9'], P = [];
+  for (let i = 0; i < 130; i++) { const a = Math.random() * Math.PI * 2, v = (4 + Math.random() * 10) * dp; P.push({ x: W / 2, y: H * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 7 * dp, s: (4 + Math.random() * 6) * dp, c: cols[i % cols.length], r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4 }); }
+  const t0 = performance.now();
+  (function f(t) { const k = (t - t0) / 1700; x.clearRect(0, 0, W, H); P.forEach(p => { p.vy += 0.32 * dp; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr; x.save(); x.globalAlpha = Math.max(0, 1 - k); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.shadowColor = p.c; x.shadowBlur = 10 * dp; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (k < 1) requestAnimationFrame(f); else c.remove(); })(t0);
+}
 
 function ctxFor(s, slot, ver, ni, chk) {
   const p = planDay(s)[slot] || {}, w = p.c && PRE[s] ? 0 : weekNo(s), gap = lastGap();
@@ -912,14 +936,21 @@ function ivState(st) {
 function ropeSecDone(st, e) { let c = 0, on = 0; st.ph.forEach(p => { const x = Math.max(0, Math.min(p.s, e - c)); if (p.k === 'on') on += x; c += p.s; }); return on; }
 function totalSec(st) { return st.ph.reduce((n, p) => n + p.s, 0); }
 const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const setsTxt = sets => sets.map(x => (x.r || 0) + (x.kg ? ' × ' + fmt(x.kg, 1).replace(',0', '') + ' kg' : '')).join(' · ');
 function suggestKg(st) {
   const name = L.rep[st.id] || st.t, here = L.logs[name];
-  if (here && here.length) return { kg: here[here.length - 1].kg, txt: 'Série précédente : ' + here.map(x => (x.r || 0) + (x.kg ? ' × ' + fmt(x.kg, 1).replace(',0', '') + ' kg' : '')).join(', ') + '.' };
+  if (here && here.length) return { kg: here[here.length - 1].kg, here, txt: 'Série précédente : ' + setsTxt(here) + '.' };
   const l = lastSets(name, L.date), e = EX[st.id], fix = e && e.fix && !L.rep[st.id] ? e.fix : null, noLoad = !!fix || (e && e.eq === 'bw');
-  if (!l) return { kg: fix, txt: noLoad ? (st.unit === 's' ? 'Première fois : tiens en gardant de la marge.' : 'Première fois : arrête-toi quand il te reste ' + st.rir + ' répétitions.') : 'Première fois : trouve une charge où il te reste ' + st.rir + ' répétitions.' };
+  if (!l) return { kg: fix, txt: noLoad ? (st.unit === 's' ? 'Tiens en gardant de la marge.' : 'Arrête-toi quand il te reste ' + st.rir + ' répétitions.') : 'Trouve une charge où il te reste ' + st.rir + ' répétitions.' };
   const top = Math.max(...l.sets.map(x => x.kg || 0)), allTop = l.sets.length && l.sets.every(x => (x.r || 0) >= topRep(st.r));
   const inc = fix ? 0 : INC[e ? e.eq : 'h'];
-  return { kg: fix || (allTop && inc ? top + inc : top), txt: 'Dernière fois (' + fShort(l.date) + ') : ' + l.sets.map(x => (x.r || 0) + (x.kg ? ' × ' + fmt(x.kg, 1).replace(',0', '') + ' kg' : '')).join(', ') + (allTop && inc ? '. Haut de fourchette partout : on monte de ' + inc + ' kg.' : allTop && fix ? '. Haut de fourchette partout : cette fois, descends en 3 s.' : '.') };
+  const up = allTop && inc ? '▲ +' + inc + ' kg aujourd\'hui : tu étais en haut de fourchette partout.' : allTop && fix ? 'Haut de fourchette partout : cette fois, descends en 3 s.' : 'Objectif : égaler ou battre ta dernière fois.';
+  return { kg: fix || (allTop && inc ? top + inc : top), last: l, up, txt: 'Dernière fois (' + fShort(l.date) + ') : ' + setsTxt(l.sets) + '.' };
+}
+function lastCard(sg) {
+  if (sg.here) return '<div class="last"><span class="k">Série précédente</span><b>' + esc(setsTxt(sg.here)) + '</b></div>';
+  if (!sg.last) return '<div class="last"><span class="k">Première fois</span><span>' + esc(sg.txt) + '</span></div>';
+  return '<div class="last"><span class="k">La dernière fois · ' + esc(fShort(sg.last.date)) + '</span><b>' + esc(setsTxt(sg.last.sets)) + '</b><span class="up">' + esc(sg.up) + '</span></div>';
 }
 function curLift(st) {
   const key = L.i;
@@ -939,19 +970,20 @@ function renderOv() {
   let body = '', foot = '';
   const head = '<div class="row sp"><button class="ib" data-a="quit" aria-label="Quitter la séance">' + ICON.x + '</button><div class="center grow"><b>' + esc(SES[L.c] ? SES[L.c].n : L.c === 'MOB' ? 'Mobilité du soir' : 'Test') + '</b>' + (SES[L.c] ? '<br><small class="mute">version ' + esc(VERN[L.ver]) + (L.ni && L.ver !== 'recup' && L.ver !== 'stop' ? ' · sans impact' : '') + '</small>' : '') + '</div><button class="ib" data-a="prev" aria-label="Étape précédente"' + (L.i ? '' : ' disabled') + '>' + ICON.l + '</button></div><div class="prog"><i style="width:' + (L.i / (n - 1) * 100) + '%"></i></div>';
   if (L.rest) {
-    body = '<div class="center" style="margin-top:8vh"><div class="lbl">Repos</div><div class="big-t c" id="tv">' + mmss((L.rest.end - Date.now()) / 1000) + '</div><p class="mt">Ensuite : <b>' + esc(L.rest.next || '') + '</b></p></div>';
-    foot = '<div class="grid2"><button class="btn2" data-a="rest15">+15 s</button><button class="btn2 cyan" data-a="restskip">Passer le repos</button></div>';
+    const left = Math.max(0, (L.rest.end - Date.now()) / 1000), tot = Math.max(L.rest.tot || 60, left, 1);
+    body = '<div class="center" style="margin-top:3vh"><div class="lbl">Repos</div><div class="ring' + (left <= 3.2 ? ' hot' : '') + '" id="rg"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="54"/><circle class="fg" id="rr" cx="60" cy="60" r="54" stroke-dasharray="339.3" stroke-dashoffset="' + (339.3 * (1 - left / tot)).toFixed(1) + '"/></svg><div class="big-t c" id="tv">' + mmss(left) + '</div></div>' + (L.rest.last ? '<p class="mute mt">Série notée : ' + esc(L.rest.last) + '</p>' : '') + '<p class="mt">Ensuite : <b>' + esc(L.rest.next || '') + '</b></p></div>';
+    foot = '<div class="grid3"><button class="btn2" data-a="restm15">−15 s</button><button class="btn2" data-a="rest15">+15 s</button><button class="btn2 cyan" data-a="restskip">Passer</button></div>';
   } else if (st.k === 'info') {
     body = '<div class="row sp"><h2 class="grow">' + esc(st.t) + '</h2>' + exoPill(exoKey(st.t), st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + '<ul class="l">' + st.lines.map(x => '<li>' + exoLine(x) + '</li>').join('') + '</ul>' + (st.sec ? ivBlock({ ph: [P(st.t, st.sec, 'on')] }, true) : '');
     foot = '<button class="btn" data-a="next">C\'est fait</button>';
   } else if (st.k === 'iv') {
     if (st.kg && (!L.cur || L.cur.i !== L.i)) { const ls = lastSets(st.kg, L.date); L.cur = { i: L.i, kg: ls ? ls.sets[0].kg : (st.kgDef || null), r: st.kgReps }; }
     const kgIn = st.kg ? '<div class="lbl">Kettlebell utilisée (kg)</div>' + stepper('kg', L.cur.kg != null ? L.cur.kg : '', 4) : '';
-    body = '<div class="row sp"><h2 class="grow">' + esc(L.rep['s' + L.i] || st.t) + '</h2>' + exoPill(exoKey(L.rep['s' + L.i] || st.t), L.rep['s' + L.i] || st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + ivBlock(st) + exoPhases(st) + kgIn + (st.alt ? '<button class="lnk" data-a="altcardio">' + (st.alt === 'cordeM' || st.alt === 'marche' ? 'Remplacer (marche)' : 'Remplacer (autre machine)') + '</button>' : '');
+    body = '<div class="row sp"><h2 class="grow">' + esc(L.rep['s' + L.i] || st.t) + '</h2>' + exoPill(exoKey(L.rep['s' + L.i] || st.t), L.rep['s' + L.i] || st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + ivBlock(st) + (st.rope ? metBlock() : '') + exoPhases(st) + kgIn + (st.alt ? '<button class="lnk" data-a="altcardio">' + (st.alt === 'cordeM' || st.alt === 'marche' ? 'Remplacer (marche)' : 'Remplacer (autre machine)') + '</button>' : '');
     foot = '<button class="btn" data-a="next">Terminé</button>';
   } else if (st.k === 'lift') {
     const c = curLift(st), name = L.rep[st.id] || st.t, e = EX[st.id], sg = suggestKg(st), leg = cfg().leg, xk = L.rep[st.id] ? exoKey(L.rep[st.id]) : exoKey(st.t) || exoKey(e.n);
-    body = '<div class="kick" style="color:var(--cyan);font-family:var(--cond);font-weight:700;font-size:18px">' + (st.bonus ? 'Série en plus · jambe opérée seule' : 'Série ' + st.set + ' sur ' + st.of) + '</div><div class="row sp"><h2 class="grow">' + esc(name) + '</h2>' + exoPill(xk, name) + '</div><p><b>' + esc(st.r) + ' ' + (st.unit === 's' ? 's' : 'répétitions') + (st.side && !st.bonus ? ' ' + esc(st.side) : '') + '</b> · réserve ' + esc(st.rir) + (st.rest ? ' · repos ' + fSec(st.rest) : ' · enchaîne avec l\'exercice suivant') + '</p>' + (e.uni ? '<p class="wa">Jambe opérée' + (leg ? ' (' + (leg === 'G' ? 'gauche' : 'droite') + ')' : '') + ' d\'abord.</p>' : '') + '<p class="mute" style="font-size:14px">' + esc(sg.txt) + '</p>' + (e.fix && !L.rep[st.id] ? '<p class="mt">Charge : <b>kettlebell ' + e.fix + ' kg</b></p>' : e.eq !== 'bw' ? '<div class="lbl">Charge (kg)</div>' + stepper('kg', c.kg, e.eq === 'kb' ? 4 : e.eq === 'm' ? 2.5 : 2) : '') + '<div class="lbl">' + (st.unit === 's' ? 'Secondes tenues' : 'Répétitions faites') + (st.side && !st.bonus ? ' (' + esc(st.side) + ')' : '') + '</div>' + stepper('r', c.r, st.unit === 's' ? 5 : 1) + '<div class="grid2 mt"><button class="btn2" data-a="replace">Remplacer cet exercice</button><button class="btn2" data-a="easy">Variante facile</button></div>';
+    body = '<div class="kick" style="color:var(--cyan);font-family:var(--cond);font-weight:700;font-size:18px">' + (st.bonus ? 'Série en plus · jambe opérée seule' : 'Série ' + st.set + ' sur ' + st.of) + '</div><div class="row sp"><h2 class="grow">' + esc(name) + '</h2>' + exoPill(xk, name) + '</div><p><b>' + esc(st.r) + ' ' + (st.unit === 's' ? 's' : 'répétitions') + (st.side && !st.bonus ? ' ' + esc(st.side) : '') + '</b> · réserve ' + esc(st.rir) + (st.rest ? ' · repos ' + fSec(st.rest) : ' · enchaîne avec l\'exercice suivant') + '</p>' + (e.uni ? '<p class="wa">Jambe opérée' + (leg ? ' (' + (leg === 'G' ? 'gauche' : 'droite') + ')' : '') + ' d\'abord.</p>' : '') + lastCard(sg) + (e.fix && !L.rep[st.id] ? '<p class="mt">Charge : <b>kettlebell ' + e.fix + ' kg</b></p>' : e.eq !== 'bw' ? '<div class="lbl">Charge (kg)</div>' + stepper('kg', c.kg, e.eq === 'kb' ? 4 : e.eq === 'm' ? 2.5 : 2) : '') + '<div class="lbl">' + (st.unit === 's' ? 'Secondes tenues' : 'Répétitions faites') + (st.side && !st.bonus ? ' (' + esc(st.side) + ')' : '') + '</div>' + stepper('r', c.r, st.unit === 's' ? 5 : 1) + '<div class="grid2 mt"><button class="btn2" data-a="replace">Remplacer cet exercice</button><button class="btn2" data-a="easy">Variante facile</button></div>';
     foot = '<button class="btn" data-a="setdone">Série faite</button>';
   } else if (st.k === 'rounds') {
     if (!L.cur || L.cur.i !== L.i) { const ls = st.kg ? lastSets(st.kg, L.date) : null; L.cur = { i: L.i, round: 0, kg: ls ? ls.sets[0].kg : (st.kgDef || null) }; }
@@ -961,7 +993,7 @@ function renderOv() {
   } else if (st.k === 'knee') body = kneeForm(st), foot = '<button class="btn" data-a="kneesave">Enregistrer le test</button><button class="lnk center" style="width:100%" data-a="next">Passer ce test</button>';
   else if (st.k === 'mobt') body = mobForm(), foot = '<button class="btn" data-a="mobsave">Enregistrer les tests</button><button class="lnk center" style="width:100%" data-a="next">Passer ces tests</button>';
   else if (st.k === 'ropet') { body = '<h2>' + esc(st.t) + '</h2><p class="mute">Environ 2 sauts par seconde. Lance le chrono, saute, et arrête-le au premier accroc.</p>' + swBlock(); foot = '<button class="btn" data-a="ropesave">Enregistrer ce temps</button><button class="lnk center" style="width:100%" data-a="next">Passer</button>'; }
-  else if (st.k === 'boss30') { body = '<h2>' + esc(st.t) + '</h2><p class="mute">30 min de corde, 2 pauses de 30 s autorisées. À ton rythme, sauts bas.</p>' + ivBlock({ ph: [P('Corde', 1800, 'on')] }) + '<button class="btn2 mt" data-a="bosspause"' + ((L.bp || 0) >= 2 ? ' disabled' : '') + '>Pause de 30 s (' + (2 - (L.bp || 0)) + ' restantes)</button>'; foot = '<div class="grid2"><button class="btn" data-a="bossres" data-v="1">Réussi</button><button class="btn2" data-a="bossres" data-v="0">Pas cette fois</button></div>'; }
+  else if (st.k === 'boss30') { body = '<h2>' + esc(st.t) + '</h2><p class="mute">30 min de corde, 2 pauses de 30 s autorisées. À ton rythme, sauts bas.</p>' + ivBlock({ ph: [P('Corde', 1800, 'on')] }) + metBlock() + '<button class="btn2 mt" data-a="bosspause"' + ((L.bp || 0) >= 2 ? ' disabled' : '') + '>Pause de 30 s (' + (2 - (L.bp || 0)) + ' restantes)</button>'; foot = '<div class="grid2"><button class="btn" data-a="bossres" data-v="1">Réussi</button><button class="btn2" data-a="bossres" data-v="0">Pas cette fois</button></div>'; }
   else if (st.k === 'end') {
     const min = Math.round((Date.now() - L.start) / 60000), nsets = Object.values(L.logs).reduce((n, l) => n + l.length, 0);
     body = '<h2>Séance terminée</h2><div class="stat mt"><div><b>' + min + '</b><span>minutes</span></div><div><b>' + nsets + '</b><span>séries notées</span></div><div><b>' + (L.rope ? Math.round(L.rope / 60) : 0) + '</b><span>min de corde</span></div></div><div class="lbl">Effort ressenti, de 1 à 10 (facultatif)</div><div class="n11">' + Array.from({ length: 10 }, (_, i) => '<button data-a="rpe" data-v="' + (i + 1) + '" class="' + (L.rpe === i + 1 ? 'on' : '') + '">' + (i + 1) + '</button>').join('') + '</div><div class="fld mt"><label for="in-note">Une note pour toi (facultatif)</label><textarea class="inp" id="in-note" data-f="note">' + esc(L.note || '') + '</textarea></div>';
@@ -985,19 +1017,20 @@ function tick() {
   tickT = setInterval(() => {
     if (!L) { clearInterval(tickT); return; }
     const tv = $('tv');
-    if (L.rest) { const left = (L.rest.end - Date.now()) / 1000; if (tv) tv.textContent = mmss(left); if (left <= 3.2 && left > 0 && L.rest.b !== Math.ceil(left)) { L.rest.b = Math.ceil(left); beep(660, 0.08); } if (left <= 0) { beep(990, 0.35); L.rest = null; const sb = L.steps[L.i]; if (sb && sb.k === 'boss30' && L.tm && !L.tm.run) { L.tm.start = Date.now(); L.tm.run = true; } saveLive(); renderOv(); } return; }
+    if (L.rest) { const left = (L.rest.end - Date.now()) / 1000, tot = Math.max(L.rest.tot || 60, left, 1); if (tv) tv.textContent = mmss(left); const rr = $('rr'); if (rr) rr.setAttribute('stroke-dashoffset', (339.3 * (1 - Math.max(0, left) / tot)).toFixed(1)); const rg = $('rg'); if (rg) rg.classList.toggle('hot', left <= 3.2); if (left <= 3.2 && left > 0 && L.rest.b !== Math.ceil(left)) { L.rest.b = Math.ceil(left); beep(660, 0.08); } if (left <= 0) { beep(990, 0.35); flash('C\'est reparti'); L.rest = null; const sb = L.steps[L.i]; if (sb && sb.k === 'boss30' && L.tm && !L.tm.run) { L.tm.start = Date.now(); L.tm.run = true; } saveLive(); renderOv(); } return; }
     const st = L.steps[L.i]; if (!st || !L.tm || L.tm.i !== L.i) return;
     if (st.k === 'ropet') { if (tv) tv.textContent = mmss(tmElapsed() / 1000); return; }
-    const stIv = st.k === 'iv' ? st : st.k === 'boss30' ? { ph: [P('Corde', 1800, 'on')] } : { ph: [P(st.t, st.sec || 0, 'on')] };
+    const stIv = st.k === 'iv' ? st : st.k === 'boss30' ? { ph: [P('Corde', 1800, 'on')], rope: 1 } : { ph: [P(st.t, st.sec || 0, 'on')] };
     const s0 = ivState(stIv);
+    metro(stIv, s0);
     if (tv) { tv.textContent = mmss(s0.left); tv.className = 'big-t' + (s0.ph.k === 'off' ? ' c' : s0.ph.k === 'prep' ? ' p' : ''); }
     const tl = $('tl'); if (tl) tl.textContent = s0.done ? 'Terminé' : s0.ph.l + (s0.ph.n ? ' · ' + s0.ph.n : '');
     const tt = $('tt'); if (tt) tt.textContent = s0.done ? '' : (s0.ph.t || '');
     const tn = $('tn'); if (tn) { const nx = stIv.ph[s0.i + 1]; tn.textContent = s0.done ? '' : (nx ? 'Ensuite : ' + nx.l + ' · ' : '') + 'reste ' + mmss(totalSec(stIv) - s0.e); }
     if (L.tm.run) {
-      if (L.tm.li !== s0.i) { if (L.tm.li != null) beep(s0.ph.k === 'on' ? 990 : 520, 0.2, s0.ph.k === 'on' ? 2 : 1); L.tm.li = s0.i; L.tm.lb = null; }
+      if (L.tm.li !== s0.i) { if (L.tm.li != null) { beep(s0.ph.k === 'on' ? 990 : 520, 0.2, s0.ph.k === 'on' ? 2 : 1); flash(s0.ph.l, 'sm' + (s0.ph.k === 'on' ? '' : ' c')); } L.tm.li = s0.i; L.tm.lb = null; }
       const sec = Math.ceil(s0.left); if (!s0.done && sec <= 3 && sec > 0 && L.tm.lb !== sec) { L.tm.lb = sec; beep(700, 0.07); }
-      if (s0.done) { L.tm.acc = totalSec(stIv) * 1000; L.tm.run = false; beep(990, 0.5); saveLive(); renderOv(); }
+      if (s0.done) { L.tm.acc = totalSec(stIv) * 1000; L.tm.run = false; metNext = null; beep(990, 0.5); flash('Terminé'); saveLive(); renderOv(); }
     }
   }, 250);
 }
@@ -1054,6 +1087,8 @@ function renderSheet() {
   } else if (x.k === 'exo') {
     const E = EXO[x.key];
     h = '<span class="tag c">' + esc(E.g) + '</span><h2 style="margin-top:8px">' + esc(E.n) + '</h2>' + (x.from && x.from !== E.n ? '<p class="mute">Dans ta séance : ' + esc(x.from) + '</p>' : '') + '<div class="exo">' + exoSvg(x.key) + '</div><p class="mute" style="font-size:13px">Vert vif : la jambe qui travaille. Orange : la kettlebell.</p><h3 class="mt">Points clés</h3><ul class="l">' + E.c.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul><p class="mt"><b class="wa">Erreur fréquente :</b> ' + esc(E.e) + '</p><a class="btn2 mt" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(E.yt) + '" target="_blank" rel="noopener">Voir des vidéos d\'exemple</a><p class="mute" style="font-size:13px;margin-top:6px">Ouvre une recherche sur YouTube, en dehors de l\'appli.</p><button class="lnk center" style="width:100%" data-a="exoback">' + (x.back ? 'Retour' : 'Fermer') + '</button>';
+  } else if (x.k === 'won') {
+    h = wonSheet(x);
   } else if (x.k === 'msg') {
     h = '<h2>' + esc(x.t) + '</h2>' + x.lines.map(l => '<p>' + esc(l) + '</p>').join('') + (x.exo ? '<button class="btn2 mt" data-a="exo" data-k="' + x.exo + '">' + ICON.book + 'Voir le schéma de la variante</button>' : '') + (x.ok ? '<button class="btn mt" data-a="' + x.ok + '">' + esc(x.okl || 'Confirmer') + '</button>' : '') + '<button class="lnk center" style="width:100%" data-a="sheetclose">' + (x.ok ? 'Annuler' : 'Fermer') + '</button>';
   }
@@ -1077,6 +1112,7 @@ function vSettings() {
   const c = cfg(), t = today();
   return '<div class="row sp mb"><h2 style="margin:0">Réglages</h2><button class="ib" data-a="setclose" aria-label="Fermer">' + ICON.x + '</button></div>' + setupCard() +
     '<div class="card"><h3>Changement de balance</h3><p class="mute">Deux balances n\'affichent pas le même poids. Si tu changes de balance, pèse-toi ce matin sur la nouvelle, puis appuie ici : la ligne de route est décalée de l\'écart avec ta moyenne d\'hier.</p>' + (c.scale ? '<p class="mt">Décalage en cours : <b>' + (c.scale.off > 0 ? '+' : '') + fmt(c.scale.off) + ' kg</b> depuis le ' + esc(fDate(c.scale.date, true)) + '.</p>' : '') + '<button class="btn2 mt" data-a="scale">J\'ai changé de balance ce matin</button>' + (c.scale ? '<button class="lnk" data-a="scaleoff">Annuler le décalage</button>' : '') + '</div>' +
+    '<div class="card"><h3>Sons pendant la séance</h3><p class="mute">Bips de fin de repos, de changement de phase, et métronome de corde. Ils se mélangent à ta musique sans la couper. En mode silencieux, ils ne sonnent pas : l\'écran clignote quand même à chaque fin de repos.</p><div class="seg mt"><button data-a="snd" data-v="1" class="' + (c.snd !== false ? 'on' : '') + '">Activés</button><button data-a="snd" data-v="0" class="' + (c.snd === false ? 'on' : '') + '">Coupés</button></div></div>' +
     '<div class="card"><h3>Rappels</h3><p class="mute">L\'appli ne peut pas t\'envoyer de notifications : ' + (HOSTED ? 'une page web ouverte dans Claude' : 'une app web') + ' ne peut pas sonner quand elle est fermée. La solution : un fichier d\'agenda à ouvrir sur ton iPhone. Il ajoute des rappels jusqu\'au 25 avril : lever (' + esc(fWake(c.wake)) + '), séance de 10 h, dernière caféine à 12 h 30, séance du soir du lundi et du vendredi à 17 h 30 (corde ou marche, selon le planning), routine du soir à 22 h 15 et bilan du dimanche. Si ces rappels sont déjà dans ton agenda, n\'importe pas ce fichier : tu les aurais en double.</p><button class="btn2 cyan mt" data-a="ics">Télécharger les rappels (.ics)</button><p class="mute mt" style="font-size:14px" id="ics-msg"></p></div>' +
     '<div class="card"><h3>Sauvegarde</h3><p class="mute">Exporte une copie de toutes tes données, et réimporte-la si besoin. À l\'import, la version la plus récente de chaque jour l\'emporte.</p><div class="grid2 mt"><button class="btn2" data-a="export">Exporter (.json)</button><button class="btn2" data-a="copy">Copier les données</button></div><div class="fld mt"><label for="in-imp">Importer un fichier de sauvegarde</label><input class="inp" id="in-imp" type="file" accept=".json,application/json" style="padding-top:10px"></div><details><summary>Ou coller le texte d\'une sauvegarde</summary><textarea class="inp" id="in-paste" placeholder="{ … }"></textarea><button class="btn2 mt" data-a="paste">Importer ce texte</button></details><p class="mute mt" style="font-size:14px" id="exp-msg"></p></div>' +
     '<div class="card"><h3>Où sont tes données ?</h3>' + (S.mode === 'db' ? '<p>Dans le <b>stockage de ton compte Claude</b> lié à cette appli, dans un espace privé : personne d\'autre ne peut le lire, même si tu partages l\'appli. Une copie reste aussi dans le navigateur de cet appareil. Tu retrouves tout sur tes autres appareils connectés à ton compte.</p><p class="mute">État : ' + (S.synced ? 'synchronisé' : 'connexion en cours') + (S.dirty.size ? ', ' + S.dirty.size + ' modification(s) en attente' : '') + '.</p>' : HOSTED ? '<p><b>Sur cet appareil seulement</b>, dans le navigateur. Le stockage de ton compte Claude n\'est pas disponible ici (par exemple si tu n\'es pas connecté).</p>' : '<p><b>Sur ce téléphone seulement</b>, dans l\'app. Elles ne sont envoyées nulle part : personne d\'autre ne peut les lire.</p>') + (HOSTED ? '<p class="mute">Limites : sans connexion, l\'appli enregistre sur l\'appareil et synchronise plus tard. Si tu effaces les données du navigateur alors que le stockage en ligne n\'est pas joignable, la copie locale est perdue. Exporte une copie chaque dimanche.</p>' : '<p class="mute">Ouvre toujours l\'appli depuis son icône : ouverte dans Safari, elle a une mémoire séparée. Limites : tes données ne passent pas d\'un appareil à l\'autre, et elles peuvent être perdues si tu supprimes l\'app de l\'écran d\'accueil ou si tu effaces les données des sites dans les réglages de Safari. Exporte une copie chaque dimanche et garde-la dans Fichiers ou iCloud Drive.</p>') + '</div>' +
@@ -1172,10 +1208,15 @@ const ACT = {
     const rest = st.rest, nxt = stepLabel(L.i + 1);
     L.i = Math.min(L.i + 1, L.steps.length - 1); L.cur = null; L.tm = null;
     const ns = L.steps[L.i]; if (ns && ns.k === 'lift' && ns.id === st.id) L.cur = { i: L.i, kg: kg, r: r };
-    if (rest) L.rest = { end: Date.now() + rest * 1000, next: nxt };
+    if (rest) L.rest = { end: Date.now() + rest * 1000, tot: rest, next: nxt, last: (r || 0) + (kg ? ' × ' + fmt(kg, 1).replace(',0', '') + ' kg' : '') };
     saveLive(); renderOv();
   },
-  rest15: () => { if (L.rest) { L.rest.end += 15000; saveLive(); } },
+  rest15: () => { if (L.rest) { L.rest.end += 15000; L.rest.tot = (L.rest.tot || 60) + 15; saveLive(); } },
+  restm15: () => { if (!L.rest) return; L.rest.end -= 15000; if (L.rest.end <= Date.now() + 500) L.rest = null; saveLive(); renderOv(); },
+  mettog: () => { audioInit(); updCfg(c => c.met = !c.met); metNext = null; renderOv(); },
+  metbpm: d => { audioInit(); updCfg(c => { c.bpm = Math.max(90, Math.min(160, (c.bpm || 120) + (+d.d))); c.met = true; }); renderOv(); },
+  snd: d => { updCfg(c => c.snd = d.v === '1'); render(); },
+  wonclose: () => { ui.sheet = null; renderSheet(); },
   restskip: () => { L.rest = null; saveLive(); renderOv(); },
   replace: () => { ui.sheet = { k: 'replace' }; renderSheet(); },
   repl: d => { const st = L.steps[L.i]; if (d.v === EX[st.id].n) delete L.rep[st.id]; else L.rep[st.id] = d.v; L.cur = null; ui.sheet = null; saveLive(); renderSheet(); renderOv(); },
@@ -1186,7 +1227,7 @@ const ACT = {
   easy: () => { const st = L.steps[L.i]; ui.sheet = { k: 'msg', t: 'Variante facile', lines: [EX[st.id].easy + '.', 'Tu peux aussi utiliser « Remplacer cet exercice ».'], exo: exoKey(EX[st.id].easy) }; renderSheet(); },
   exo: d => { if (!EXO[d.k]) return; const prev = ui.sheet; ui.sheet = { k: 'exo', key: d.k, from: d.f || null, back: prev ? (prev.k === 'exo' ? prev.back : prev) : null }; renderSheet(); },
   exoback: () => { ui.sheet = ui.sheet && ui.sheet.back || null; renderSheet(); },
-  round: () => { const st = L.steps[L.i]; const kgI = $('st-kg'); if (st.kg && kgI) { const kg = num(kgI.value); L.cur.kg = kg; if (kg) L.logs[st.kg] = [{ kg, r: st.n }]; } L.cur.round = (L.cur.round || 0) + 1; if (L.cur.round >= st.n) { goNext(); return; } if (st.rest) L.rest = { end: Date.now() + st.rest * 1000, next: st.t + ' · tour ' + (L.cur.round + 1) }; saveLive(); renderOv(); },
+  round: () => { const st = L.steps[L.i]; const kgI = $('st-kg'); if (st.kg && kgI) { const kg = num(kgI.value); L.cur.kg = kg; if (kg) L.logs[st.kg] = [{ kg, r: st.n }]; } L.cur.round = (L.cur.round || 0) + 1; if (L.cur.round >= st.n) { goNext(); return; } if (st.rest) L.rest = { end: Date.now() + st.rest * 1000, tot: st.rest, next: st.t + ' · tour ' + (L.cur.round + 1) }; saveLive(); renderOv(); },
   kpain: d => { L.kpain = +d.v; saveLive(); renderOv(); },
   kinst: () => { L.kinst = !L.kinst; saveLive(); renderOv(); },
   kneesave: () => {
@@ -1262,14 +1303,46 @@ function finishSession(early) {
   const l = L, s = l.date;
   if (l.c === 'TEST') { L = null; saveLive(); render(); toast('Test enregistré.'); return; }
   if (l.c === 'MOB') { updDay(s, d => { d.mobDone = 1; d.hab = d.hab || {}; d.hab.rout = true; }); L = null; saveLive(); render(); toast('Mobilité faite : +' + (XPV.mob + XPV.hab) + ' XP.'); return; }
-  const before = level(xpTotal()).n, prs = [];
-  Object.keys(l.logs).forEach(n => { const old = bestKg(n, '2026-12-01', addD(s, -1)), now = Math.max(...l.logs[n].map(x => x.kg || 0)); if (old && now > old) prs.push(n + ' : ' + fmt(now, 1) + ' kg'); });
+  audioInit();
+  const xp0 = xpTotal(), lv0 = level(xp0), prs = [];
+  Object.keys(l.logs).forEach(n => { const old = bestKg(n, '2026-12-01', addD(s, -1)), now = Math.max(...l.logs[n].map(x => x.kg || 0)); if (old && now > old) prs.push(n + ' : ' + fmt(now, 1).replace(',0', '') + ' kg (avant ' + fmt(old, 1).replace(',0', '') + ' kg)'); });
   const st = l.steps[l.i]; if (st && st.k === 'iv' && st.rope && l.tm && l.tm.i === l.i) l.rope += ropeSecDone(st, tmElapsed() / 1000);
-  updDay(s, d => { d.ses = d.ses || {}; d.ses[l.slot] = { done: 1, c: l.c, v: early ? 'min10' : l.ver, ni: !!l.ni, at: l.start, end: Date.now(), min: Math.round((Date.now() - l.start) / 60000), sets: l.logs, rope: Math.round(l.rope || 0), rpe: l.rpe || null, note: l.note || '' }; });
+  const ropeBest = bestRope(addD(s, -1)), ropeMin = Math.round((l.rope || 0) / 60);
+  if (ropeBest && ropeMin > ropeBest) prs.push('Corde : ' + ropeMin + ' min dans une séance (avant ' + ropeBest + ' min)');
+  const prev = prevSess(l.c, s), min = Math.round((Date.now() - l.start) / 60000);
+  updDay(s, d => { d.ses = d.ses || {}; d.ses[l.slot] = { done: 1, c: l.c, v: early ? 'min10' : l.ver, ni: !!l.ni, at: l.start, end: Date.now(), min, sets: l.logs, rope: Math.round(l.rope || 0), rpe: l.rpe || null, note: l.note || '' }; });
   L = null; saveLive(); if (wakeLock) { try { wakeLock.release(); } catch (e) { } wakeLock = null; }
+  const xp1 = xpTotal(), lv1 = level(xp1), pct = (lv, x) => lv.to ? Math.max(0, Math.min(100, (x - lv.from) / (lv.to - lv.from) * 100)) : 100;
+  const vo = volOf(l.logs), pv = prev ? volOf(prev.sets) : null, cmp = [];
+  if (prev) {
+    if (min || prev.min) cmp.push({ n: 'Durée', a: min + ' min', b: (prev.min || 0) + ' min', up: null });
+    if (vo.n || pv.n) cmp.push({ n: 'Séries notées', a: vo.n, b: pv.n, up: vo.n > pv.n });
+    if (vo.v || pv.v) cmp.push({ n: 'Volume (kg × répétitions)', a: fmtN(vo.v), b: fmtN(pv.v), up: vo.v > pv.v });
+    const pr = Math.round((prev.rope || 0) / 60); if (ropeMin || pr) cmp.push({ n: 'Corde', a: ropeMin + ' min', b: pr + ' min', up: ropeMin > pr });
+  }
+  ui.sheet = { k: 'won', early, xp: Math.max(0, xp1 - xp0), x1: xp1, lv0, lv1, p0: lv1.n > lv0.n ? 0 : pct(lv1, xp0), p1: pct(lv1, xp1), prs, cmp, prev: prev ? prev.date : null, streak: streakCalc().cur, name: SES[l.c] ? SES[l.c].n : '' };
   render();
-  const after = level(xpTotal()).n;
-  toast((prs.length ? 'Record ! ' + prs[0] + '. ' : '') + (after > before ? 'Niveau ' + after + ' : ' + RANKS[after - 1] + ' !' : 'Séance enregistrée. Série protégée.'));
+  setTimeout(celebrate, 40);
+}
+function volOf(sets) { let v = 0, n = 0; for (const k in sets || {}) (sets[k] || []).forEach(x => { if (!('b' in x)) return; n++; v += (x.kg || 0) * (x.r || 0); }); return { v: Math.round(v), n }; }
+function prevSess(code, s) { const ds = Object.keys(docs).filter(k => k.startsWith('d-')).map(k => k.slice(2)).filter(d => d < s).sort().reverse(); for (const d of ds) { const z = day(d).ses || {}; for (const sl of ['pm', 'am']) { const x = z[sl]; if (x && x.done && x.c === code) return Object.assign({ date: d }, x); } } return null; }
+function bestRope(upto) { let m = 0; for (const k in docs) { if (!k.startsWith('d-') || k.slice(2) > upto) continue; const z = docs[k].ses || {}; ['am', 'pm'].forEach(sl => { const x = z[sl]; if (x && x.rope) m = Math.max(m, Math.round(x.rope / 60)); }); } return m; }
+function wonSheet(x) {
+  const lv = x.lv1, up = x.lv1.n > x.lv0.n;
+  return '<div class="won"><div class="kick">' + (x.early ? 'Version 10 min validée' : 'Séance validée') + '</div><h2 class="xp">+<span id="xpn">0</span> XP</h2>' + (x.name ? '<p class="mute">' + esc(x.name) + (x.early ? ' · ta série est protégée' : '') + '</p>' : '') +
+    '<div class="wlv"><div class="row sp"><b>Niveau ' + lv.n + ' · ' + esc(lv.rank) + '</b><span class="mute">' + (lv.to ? 'encore ' + fmtN(Math.max(0, lv.to - x.x1)) + ' XP' : 'rang maximum') + '</span></div><div class="bar"><i id="xpb" style="width:' + x.p0.toFixed(1) + '%"></i></div>' + (lv.to ? '<p class="mute" style="font-size:14px;margin-top:6px">Prochain rang : ' + esc(RANKS[lv.n] || '') + '</p>' : '') + '</div>' +
+    (up ? '<div class="newrank">Nouveau rang : ' + esc(lv.rank) + ' !</div>' : '') +
+    (x.prs.length ? '<h3 class="mt">Records battus</h3><ul class="rec">' + x.prs.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' : '') +
+    (x.cmp.length ? '<h3 class="mt">Toi contre ta dernière fois</h3><p class="mute" style="font-size:14px">Même séance, le ' + esc(fShort(x.prev)) + '</p><div class="cmp">' + x.cmp.map(c => '<span>' + esc(c.n) + '</span><b>' + esc(String(c.a)) + '</b><span class="d' + (c.up ? ' up' : '') + '">' + (c.up ? '▲ ' : '') + 'avant ' + esc(String(c.b)) + '</span>').join('') + '</div>' : '<p class="mute mt">Première fois sur cette séance : c\'est ta référence pour la prochaine.</p>') +
+    (x.streak > 1 ? '<p class="streak mt">Série : <b>' + x.streak + ' séances</b> d\'affilée</p>' : '') +
+    '<button class="btn mt" data-a="wonclose">Continuer</button></div>';
+}
+function celebrate() {
+  const x = ui.sheet; if (!x || x.k !== 'won') return;
+  burst(); chime();
+  const el = $('xpn'), b = $('xpb'), t0 = performance.now(), D = 900;
+  (function f(t) { const k = Math.min(1, (t - t0) / D); if (el) el.textContent = fmtN(Math.round(x.xp * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(f); })(t0);
+  setTimeout(() => { if (b) b.style.width = x.p1.toFixed(1) + '%'; }, 60);
 }
 const CHG = {
   w: el => { const v = num(el.value), s = today(); if (v != null && (v < 30 || v > 200)) { toast('Ce poids semble faux.'); return; } updDay(s, d => { if (v == null) delete d.w; else d.w = Math.round(v * 10) / 10; }); softRender(); },
