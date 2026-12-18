@@ -343,6 +343,66 @@ function ivStep(t, ph, sub, o) { return Object.assign({ k: 'iv', t, sub, ph }, o
 function timer(t, min, sub, o) { return ivStep(t, [P(t, Math.round(min * 60), 'on')], sub, o); }
 function info(t, lines, sec, o) { return Object.assign({ k: 'info', t, lines, sec }, o || {}); }
 function rounds(t, items, n, rest, o) { return Object.assign({ k: 'rounds', t, items, n, rest }, o || {}); }
+// ================= Routines guidées =================
+const routHour = (s, slot) => slot === 'pm' ? (s < MAROC ? '19 h' : '17 h 30') : (s < MAROC ? '9 h' : '10 h');
+function dayBrief(s) {
+  const p = planDay(s), out = [];
+  ['am', 'pm'].forEach(sl => { const x = p[sl]; if (x && SES[x.c]) out.push((x.c === 'TRV' ? '' : routHour(s, sl) + ' : ') + SES[x.c].n + '.'); });
+  if (!out.length) out.push(dow(s) === 6 ? 'Repos complet aujourd\'hui. La marche compte quand même.' : 'Pas de séance prévue aujourd\'hui.');
+  out.push('Dernière caféine avant 13 h (thé à la menthe compris).');
+  out.push('Objectif de pas : ' + fmtN(stepGoal(s)) + '.');
+  return out;
+}
+const breath = (sec, sub) => ({ k: 'breath', t: 'Respiration 4-6', sec, inh: 4, exh: 6, sub });
+const ROUT = {
+  matin: { n: 'Routine du matin', when: () => 'au lever, ' + fWake(cfg().wake), min: 15, d: 'debout, pesée, eau, 10 min de lumière',
+    steps: () => [
+      info('Debout à ' + fWake(cfg().wake), ['Pieds au sol tout de suite, sans repousser l\'alarme.', 'Même heure 7 jours sur 7, à 30 min près, même après une mauvaise nuit : c\'est la règle la plus efficace pour ton sommeil.', 'Ouvre les volets ou allume la lumière.']),
+      { k: 'weigh', t: 'Pesée', lines: ['Après les toilettes, avant de boire ou de manger.', 'Même balance, même tenue légère, posée sur un sol dur.', 'Le chiffre du jour ne veut rien dire seul : seule la moyenne sur 7 jours compte.'] },
+      info('Un grand verre d\'eau', ['Environ 40 cl, tout de suite.', 'Pour la journée : 2,5 L, surtout avant 18 h.']),
+      timer('10 min de lumière du jour', 10, 'Dehors, avant 9 h, sans lunettes de soleil. Marcher compte dans tes pas. Même par temps gris, la lumière du jour reste bien plus forte qu\'à l\'intérieur.'),
+      info('Ta journée', dayBrief(today()))] },
+  soir: { n: 'Routine du soir', when: () => '22 h 15', min: 22, d: 'préparer la nuit, mobilité, respiration', night: 1,
+    steps: () => [
+      info('Prépare la nuit', ['Lumière tamisée dans la pièce.', 'Chambre fraîche, 18-20 °C : aère quelques minutes.', 'Masque et bouchons d\'oreilles à côté du lit.', 'Bois par petites gorgées seulement.', 'Active le mode Sommeil de ton iPhone : après ce guide, plus d\'écran.']),
+      info('Douche tiède', ['5 min, tiède, pas brûlante.', 'Déjà douché après la séance du soir ? Passe à la suite.']),
+      ivStep('Mobilité du soir · 13 min', mobPh(false), 'Lentement, en respirant par le nez. Elle sert à la souplesse et au sommeil.', { mob: 1 }),
+      breath(180, 'Allongé sur le dos, une main sur le ventre. Inspire par le nez en gonflant le ventre, expire lentement par la bouche. Tu peux fermer les yeux : un son doux marque chaque changement.'),
+      info('Au lit', ['Va au lit quand tu as sommeil, vers 23 h.', 'Pas endormi au bout d\'environ 20 min : lève-toi, lumière faible, lecture sur papier, et retourne au lit quand le sommeil revient. Pas de téléphone.', 'Demain : lever à ' + fWake(cfg().wake) + ', même si la nuit est mauvaise.'])] },
+  mob: { n: 'Mobilité du soir', when: () => 'le soir', min: 13, d: '10 postures, hanches, ischios, chevilles, dos, épaules', act: 'mobility' },
+  mob5: { n: 'Mobilité courte', when: () => 'soirs difficiles', min: 5, d: '5 postures essentielles', act: 'mobility', v: 'short' },
+  respi: { n: 'Respiration 4-6', when: () => 'avant de dormir ou pour te calmer', min: 3, d: 'inspire 4 s, expire 6 s', night: 1,
+    steps: () => [breath(180, 'Assis ou allongé. Inspire par le nez en gonflant le ventre pendant 4 s, expire lentement par la bouche pendant 6 s. Si c\'est confortable, allonge l\'expiration jusqu\'à 8 s.')] },
+  ech: { n: 'Échauffement standard', when: () => 'avant les séances en salle', min: 7, d: 'cardio, mobilité, activation', steps: () => [warmStd(0, true)] },
+  echm: { n: 'Échauffement maison', when: () => 'avant les séances à la maison', min: 5, d: 'genoux hauts, mobilité, pont fessier', steps: () => [warmHome()] },
+  echc: { n: 'Échauffement corde', when: () => 'avant la corde', min: 3, d: 'sautillements, chevilles, pointes', steps: () => [timer('Échauffement corde', 3, 'Sautillements sur place, cercles de chevilles, 15 montées sur pointes lentes.')] },
+};
+const FICHES = {
+  nuit: { n: 'Pas sommeil au bout de 20 min', lines: ['À lire maintenant, pas la nuit : la nuit, pas de téléphone.', 'Ne regarde pas l\'heure.', 'Au bout d\'environ 20 min sans sommeil, lève-toi et va dans une autre pièce, lumière faible.', 'Lis sur papier ou fais la respiration 4-6, sans écran.', 'Retourne au lit seulement quand le sommeil revient. Recommence si besoin.', 'Le lendemain, lève-toi à l\'heure fixe quand même : pas de grasse matinée.'] },
+  mauvaise: { n: 'Après une mauvaise nuit', lines: ['Lève-toi à l\'heure fixe quand même, puis 10 min dehors à la lumière.', 'Fais le check avant séance : il choisit la version allégée ou la récupération. On n\'annule pas.', 'Sieste possible : 20 min au maximum, avant 15 h.', 'Caféine avant 13 h, comme d\'habitude : pas de café en plus l\'après-midi.', 'Pas de séance « punition » ni de repas sauté pour compenser.', 'Ce soir : routine du soir normale, et au lit quand tu as sommeil.'] },
+  medecin: { n: 'Quand voir un médecin pour le sommeil', lines: ['Après 4 semaines de routine, tu as encore du mal à t\'endormir, ou tu te réveilles au moins 3 nuits par semaine.', 'Ou on te dit que tu ronfles fort, ou que tu arrêtes de respirer la nuit : la prise de poids peut favoriser l\'apnée du sommeil.', 'Le traitement de référence de l\'insomnie est une thérapie comportementale (TCC-I), avant les somnifères.'] },
+};
+function routEndText(l) {
+  if (l.c === 'MOB' || l.rid === 'soir') return 'Je coche « Routine du soir + mobilité ». Bonne nuit.';
+  if (l.rid === 'matin') return routOnTime(l) ? 'Je coche « Lever à heure fixe » et « 10 min de lumière du jour ».' : 'Je coche « 10 min de lumière du jour ». Le lever n\'est coché que si la routine a commencé dans l\'heure qui suit ton heure de lever : coche-le toi-même si tu étais debout à l\'heure.';
+  return 'Bien joué.';
+}
+function routOnTime(l) { const w = cfg().wake.split(':').map(Number), d = new Date(l.start), m = d.getHours() * 60 + d.getMinutes(), w0 = w[0] * 60 + w[1]; return m >= w0 - 30 && m <= w0 + 60; }
+function breathTick(st) {
+  const e = tmElapsed() / 1000, cyc = st.inh + st.exh, done = e >= st.sec, t = e % cyc, inh = t < st.inh, k = done ? 0 : inh ? t / st.inh : 1 - (t - st.inh) / st.exh;
+  const bc = $('bc'), bl = $('bl'), tv = $('tv2');
+  if (bc) bc.style.transform = 'scale(' + (0.42 + 0.58 * k).toFixed(3) + ')';
+  if (bl) bl.textContent = done ? 'Terminé' : inh ? 'Inspire' : 'Expire';
+  if (tv) tv.textContent = done ? '' : 'reste ' + mmss(st.sec - e);
+  if (!L.tm.run) return;
+  const id = Math.floor(e / cyc) * 2 + (inh ? 0 : 1);
+  if (L.tm.li !== id) { if (L.tm.li != null && !done) beep(inh ? 330 : 247, 0.3); L.tm.li = id; }
+  if (done) { L.tm.acc = st.sec * 1000; L.tm.run = false; beep(392, 0.4); saveLive(); renderOv(); }
+}
+function routGuide() {
+  return '<div class="card"><h3>Routines guidées</h3><p class="mute" style="font-size:14px">Pas à pas, avec minuteur. À la fin, la routine coche tes habitudes.</p><div class="mt">' + Object.keys(ROUT).map(k => { const r = ROUT[k]; return '<button class="rt" data-a="' + (r.act || 'rout') + '" data-r="' + k + '"' + (r.v ? ' data-v="' + r.v + '"' : '') + '><span class="tx"><b>' + esc(r.n) + '</b><small class="mute">' + esc(r.when()) + ' · ' + esc(r.d) + '</small></span><span class="du">' + r.min + ' min</span>' + ICON.r + '</button>'; }).join('') + '</div></div>' +
+    '<div class="card"><h3>Fiches à lire</h3><div class="mt">' + Object.keys(FICHES).map(k => '<button class="chip" data-a="fiche" data-r="' + k + '"><span class="x">' + esc(FICHES[k].n) + '</span>' + ICON.r + '</button>').join('') + '</div></div>';
+}
 function warmStd(w, ni) {
   return info('Échauffement standard · 7 min', ['3 min de vélo ou de rameur facile', '2 min de mobilité : balancier de jambe (10 par jambe), fente avec rotation du buste (5 par côté), chat-vache (8 fois)', '2 min d\'activation : pont fessier (12 fois), marche latérale avec mini-bande (10 pas par côté)'].concat(w >= 1 && !ni ? ['2 séries de 5 réceptions de sauts tenues'] : []).concat(['2 séries de montée en charge sur le premier exercice']), 420);
 }
@@ -570,7 +630,7 @@ function alerts(s) {
   if (c.kneeAlert) out.push('<div class="card bad"><h3>Stop à tout impact</h3><p>Ton genou a signalé un gonflement, un dérobement ou une forte douleur le ' + esc(fDate(c.kneeAlert.since, true)) + '. Corde, sauts, footing et volley sont coupés. <b>Consulte un médecin ou un kiné</b> avant de reprendre.</p><button class="btn2 pink" data-a="kneeok">J\'ai consulté, j\'ai le feu vert</button></div>');
   const pn = prevNext(monday(s));
   if (pn.niUntil && s <= pn.niUntil && !c.kneeAlert) out.push('<div class="card warn"><p><b>Genou à surveiller :</b> pas de sauts ni de corde jusqu\'au ' + esc(fDate(pn.niUntil, true)) + '. La force continue si elle ne fait pas mal.</p></div>');
-  if (L && L.date !== s && L.c !== 'MOB' && L.c !== 'TEST') out.push('<div class="card warn"><p>La séance du ' + esc(fDate(L.date, true)) + ' n\'est pas terminée.</p><div class="grid2"><button class="btn2" data-a="resume">La reprendre</button><button class="btn2 pink" data-a="quitdrop">L\'abandonner</button></div></div>');
+  if (L && L.date !== s && L.c !== 'MOB' && L.c !== 'TEST' && L.c !== 'ROU') out.push('<div class="card warn"><p>La séance du ' + esc(fDate(L.date, true)) + ' n\'est pas terminée.</p><div class="grid2"><button class="btn2" data-a="resume">La reprendre</button><button class="btn2 pink" data-a="quitdrop">L\'abandonner</button></div></div>');
   if (s >= '2027-02-07' && s <= '2027-02-14') out.push('<div class="card"><p><b>Ramadan (environ du 8 février au 9 mars) :</b> beaucoup de salles changent d\'horaires. Si la tienne n\'ouvre plus à 10 h, déplace la séance principale au créneau le plus proche ; ce jour-là, pas de séance du soir.</p></div>');
   // Plan de retour
   const lp = lastPlannedBefore(s, 2);
@@ -615,7 +675,7 @@ function habCard(s) {
     const on = habOn(s, x.id);
     if (x.num) return '<div class="hab' + (on ? ' on' : '') + '"><span class="ck"></span><span class="tx"><b>' + esc(x.n) + '</b><small class="mute">' + esc(x.sub) + '</small></span><input id="in-pas" data-f="pas" inputmode="numeric" type="text" placeholder="0" value="' + (h.pas ? h.pas : '') + '" aria-label="Nombre de pas"></div>';
     return '<button class="hab' + (on ? ' on' : '') + '" data-a="hab" data-h="' + x.id + '" aria-pressed="' + on + '"><span class="ck"></span><span class="tx"><b>' + esc(x.n) + '</b><small class="mute">' + esc(x.sub) + '</small></span><span class="mute">+' + (x.pts || XPV.hab) + '</span></button>';
-  }).join('') + '</div><button class="btn2 cyan" data-a="mobility">Lancer la mobilité guidée du soir (13 min)</button><p class="mute mt" style="font-size:14px">Lever, caféine et routine cochés le même jour : +' + XPV.nuit + ' XP « nuit protégée ».</p></div>';
+  }).join('') + '</div>' + (() => { const am = new Date().getHours() < 15; return '<div class="lbl">Routines guidées</div><div class="grid2"><button class="btn2' + (am ? ' cyan' : '') + '" data-a="rout" data-r="matin">Matin · ' + ROUT.matin.min + ' min</button><button class="btn2' + (am ? '' : ' cyan') + '" data-a="rout" data-r="soir">Soir · ' + ROUT.soir.min + ' min</button></div>'; })() + '<button class="lnk center" style="width:100%" data-a="tab" data-t="exos">Toutes les routines et fiches</button><p class="mute mt" style="font-size:14px">Lever, caféine et routine cochés le même jour : +' + XPV.nuit + ' XP « nuit protégée ».</p></div>';
 }
 function duelCard(s) {
   const mon = monday(s), pm = addD(mon, -7), idx = dow(s);
@@ -834,7 +894,7 @@ function exoPhases(st) {
   return ks.length > 1 ? '<h3 class="mt">Les postures en schéma</h3><div class="pills">' + ks.map(k => '<button class="pill" data-a="exo" data-k="' + k + '">' + esc(EXO[k].n) + '</button>').join('') + '</div>' : '';
 }
 function vExos() {
-  let h = topBar('Livre d\'exos', 'Comment faire') + '<div class="card"><p>Chaque exercice du programme en schéma : la position de départ, puis celle d\'arrivée. Touche un exercice pour voir ses points clés et l\'erreur à éviter.</p><p class="mute mt" style="font-size:14px">En vert vif : la jambe qui travaille. En orange : la kettlebell. Pendant une séance, le bouton « Schéma » ouvre la même fiche.</p></div>';
+  let h = topBar('Guide', 'Routines et exercices') + routGuide() + '<div class="card"><h3>Livre d\'exos</h3><p class="mt">Chaque exercice du programme en schéma : la position de départ, puis celle d\'arrivée. Touche un exercice pour voir ses points clés et l\'erreur à éviter.</p><p class="mute mt" style="font-size:14px">En vert vif : la jambe qui travaille. En orange : la kettlebell. Pendant une séance, le bouton « Schéma » ouvre la même fiche.</p></div>';
   EXO_GROUPS.forEach(g => {
     const ks = Object.keys(EXO).filter(k => EXO[k].g === g);
     if (ks.length) h += '<div class="card"><h3>' + esc(g) + '</h3><div class="mt">' + ks.map(k => '<button class="chip" data-a="exo" data-k="' + k + '"><span class="th">' + exoSvg(k, { one: EXO[k].f.length - 1 }) + '</span><span class="x">' + esc(EXO[k].n) + '</span>' + ICON.r + '</button>').join('') + '</div></div>';
@@ -890,7 +950,7 @@ let wakeLock = null;
 async function keepAwake() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) { wakeLock = null; } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && L && !ui.liveHidden) { keepAwake(); audioInit(); } });
 // Flash plein écran : se voit même quand la musique couvre les bips.
-function flash(txt, cls) { const f = document.createElement('div'); f.className = 'flash' + (cls ? ' ' + cls : ''); f.setAttribute('aria-hidden', 'true'); f.innerHTML = '<b>' + esc(txt) + '</b>'; document.body.appendChild(f); setTimeout(() => f.remove(), cls && cls.indexOf('sm') >= 0 ? 800 : 1300); }
+function flash(txt, cls) { if (L && L.night) return; const f = document.createElement('div'); f.className = 'flash' + (cls ? ' ' + cls : ''); f.setAttribute('aria-hidden', 'true'); f.innerHTML = '<b>' + esc(txt) + '</b>'; document.body.appendChild(f); setTimeout(() => f.remove(), cls && cls.indexOf('sm') >= 0 ? 800 : 1300); }
 // Métronome de corde : petits clics programmés à l'avance, seulement pendant les phases de saut.
 let metNext = null;
 function click(t0) { try { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 1500; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04); o.start(t0); o.stop(t0 + 0.05); } catch (e) { } }
@@ -968,7 +1028,7 @@ function renderOv() {
   document.body.style.overflow = 'hidden'; $('tabs').style.display = 'none';
   const st = L.steps[L.i], n = L.steps.length;
   let body = '', foot = '';
-  const head = '<div class="row sp"><button class="ib" data-a="quit" aria-label="Quitter la séance">' + ICON.x + '</button><div class="center grow"><b>' + esc(SES[L.c] ? SES[L.c].n : L.c === 'MOB' ? 'Mobilité du soir' : 'Test') + '</b>' + (SES[L.c] ? '<br><small class="mute">version ' + esc(VERN[L.ver]) + (L.ni && L.ver !== 'recup' && L.ver !== 'stop' ? ' · sans impact' : '') + '</small>' : '') + '</div><button class="ib" data-a="prev" aria-label="Étape précédente"' + (L.i ? '' : ' disabled') + '>' + ICON.l + '</button></div><div class="prog"><i style="width:' + (L.i / (n - 1) * 100) + '%"></i></div>';
+  const head = '<div class="row sp"><button class="ib" data-a="quit" aria-label="Quitter la séance">' + ICON.x + '</button><div class="center grow"><b>' + esc(SES[L.c] ? SES[L.c].n : L.c === 'MOB' ? 'Mobilité du soir' : L.c === 'ROU' && ROUT[L.rid] ? ROUT[L.rid].n : 'Test') + '</b>' + (SES[L.c] ? '<br><small class="mute">version ' + esc(VERN[L.ver]) + (L.ni && L.ver !== 'recup' && L.ver !== 'stop' ? ' · sans impact' : '') + '</small>' : '') + '</div><button class="ib" data-a="prev" aria-label="Étape précédente"' + (L.i ? '' : ' disabled') + '>' + ICON.l + '</button></div><div class="prog"><i style="width:' + (L.i / (n - 1) * 100) + '%"></i></div>';
   if (L.rest) {
     const left = Math.max(0, (L.rest.end - Date.now()) / 1000), tot = Math.max(L.rest.tot || 60, left, 1);
     body = '<div class="center" style="margin-top:3vh"><div class="lbl">Repos</div><div class="ring' + (left <= 3.2 ? ' hot' : '') + '" id="rg"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="54"/><circle class="fg" id="rr" cx="60" cy="60" r="54" stroke-dasharray="339.3" stroke-dashoffset="' + (339.3 * (1 - left / tot)).toFixed(1) + '"/></svg><div class="big-t c" id="tv">' + mmss(left) + '</div></div>' + (L.rest.last ? '<p class="mute mt">Série notée : ' + esc(L.rest.last) + '</p>' : '') + '<p class="mt">Ensuite : <b>' + esc(L.rest.next || '') + '</b></p></div>';
@@ -976,10 +1036,18 @@ function renderOv() {
   } else if (st.k === 'info') {
     body = '<div class="row sp"><h2 class="grow">' + esc(st.t) + '</h2>' + exoPill(exoKey(st.t), st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + '<ul class="l">' + st.lines.map(x => '<li>' + exoLine(x) + '</li>').join('') + '</ul>' + (st.sec ? ivBlock({ ph: [P(st.t, st.sec, 'on')] }, true) : '');
     foot = '<button class="btn" data-a="next">C\'est fait</button>';
+  } else if (st.k === 'weigh') {
+    const w = day(L.date).w;
+    body = '<h2>' + esc(st.t) + '</h2><ul class="l">' + st.lines.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><div class="fld mt"><label for="in-wr">Ton poids ce matin (kg)</label><input class="inp" id="in-wr" inputmode="decimal" type="text" placeholder="ex. 67,8" value="' + (w != null ? fmt(w, 1) : '') + '"></div><p class="mute" style="font-size:14px">Tu peux aussi le noter plus tard dans « Ce matin ».</p>';
+    foot = '<button class="btn" data-a="next">C\'est fait</button>';
+  } else if (st.k === 'breath') {
+    const started = L.tm && L.tm.i === L.i, done = started && !L.tm.run && L.tm.acc >= st.sec * 1000;
+    body = '<h2>' + esc(st.t) + '</h2>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + '<div class="breath"><div class="bc" id="bc"></div><div class="bl" id="bl">' + (done ? 'Terminé' : started ? '' : fSec(st.sec)) + '</div></div><div class="center"><div class="mute" id="tv2"></div>' + (!started ? '<button class="btn2 cyan mt" data-a="tmgo">Démarrer</button>' : done ? '<button class="btn2 mt" data-a="breathplus">Encore 1 min</button>' : '<div class="grid2 mt"><button class="btn2 cyan" data-a="tmtog" id="tmtog">' + (L.tm.run ? 'Pause' : 'Reprendre') + '</button><button class="btn2" data-a="breathplus">+1 min</button></div>') + '</div>';
+    foot = '<button class="btn" data-a="next">' + (done ? 'Continuer' : 'C\'est fait') + '</button>';
   } else if (st.k === 'iv') {
     if (st.kg && (!L.cur || L.cur.i !== L.i)) { const ls = lastSets(st.kg, L.date); L.cur = { i: L.i, kg: ls ? ls.sets[0].kg : (st.kgDef || null), r: st.kgReps }; }
     const kgIn = st.kg ? '<div class="lbl">Kettlebell utilisée (kg)</div>' + stepper('kg', L.cur.kg != null ? L.cur.kg : '', 4) : '';
-    body = '<div class="row sp"><h2 class="grow">' + esc(L.rep['s' + L.i] || st.t) + '</h2>' + exoPill(exoKey(L.rep['s' + L.i] || st.t), L.rep['s' + L.i] || st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + ivBlock(st) + (st.rope ? metBlock() : '') + exoPhases(st) + kgIn + (st.alt ? '<button class="lnk" data-a="altcardio">' + (st.alt === 'cordeM' || st.alt === 'marche' ? 'Remplacer (marche)' : 'Remplacer (autre machine)') + '</button>' : '');
+    body = '<div class="row sp"><h2 class="grow">' + esc(L.rep['s' + L.i] || st.t) + '</h2>' + exoPill(exoKey(L.rep['s' + L.i] || st.t), L.rep['s' + L.i] || st.t) + '</div>' + (st.sub ? '<p class="mute">' + esc(st.sub) + '</p>' : '') + ivBlock(st) + (st.rope ? metBlock() : '') + exoPhases(st) + kgIn + (st.mob && !st.short ? '<button class="lnk" data-a="mobshort">Soir difficile : passer à la version 5 min</button>' : '') + (st.alt ? '<button class="lnk" data-a="altcardio">' + (st.alt === 'cordeM' || st.alt === 'marche' ? 'Remplacer (marche)' : 'Remplacer (autre machine)') + '</button>' : '');
     foot = '<button class="btn" data-a="next">Terminé</button>';
   } else if (st.k === 'lift') {
     const c = curLift(st), name = L.rep[st.id] || st.t, e = EX[st.id], sg = suggestKg(st), leg = cfg().leg, xk = L.rep[st.id] ? exoKey(L.rep[st.id]) : exoKey(st.t) || exoKey(e.n);
@@ -994,12 +1062,16 @@ function renderOv() {
   else if (st.k === 'mobt') body = mobForm(), foot = '<button class="btn" data-a="mobsave">Enregistrer les tests</button><button class="lnk center" style="width:100%" data-a="next">Passer ces tests</button>';
   else if (st.k === 'ropet') { body = '<h2>' + esc(st.t) + '</h2><p class="mute">Environ 2 sauts par seconde. Lance le chrono, saute, et arrête-le au premier accroc.</p>' + swBlock(); foot = '<button class="btn" data-a="ropesave">Enregistrer ce temps</button><button class="lnk center" style="width:100%" data-a="next">Passer</button>'; }
   else if (st.k === 'boss30') { body = '<h2>' + esc(st.t) + '</h2><p class="mute">30 min de corde, 2 pauses de 30 s autorisées. À ton rythme, sauts bas.</p>' + ivBlock({ ph: [P('Corde', 1800, 'on')] }) + metBlock() + '<button class="btn2 mt" data-a="bosspause"' + ((L.bp || 0) >= 2 ? ' disabled' : '') + '>Pause de 30 s (' + (2 - (L.bp || 0)) + ' restantes)</button>'; foot = '<div class="grid2"><button class="btn" data-a="bossres" data-v="1">Réussi</button><button class="btn2" data-a="bossres" data-v="0">Pas cette fois</button></div>'; }
+  else if (st.k === 'end' && (L.c === 'ROU' || L.c === 'MOB')) {
+    body = '<div class="center" style="margin-top:8vh"><div class="kick" style="color:var(--lime)">Routine terminée</div><h2 class="mt">' + esc(L.c === 'MOB' ? L.steps[0].t.replace(/ · .*/, '') : ROUT[L.rid].n) + '</h2><p class="mt">' + esc(routEndText(L)) + '</p><p class="mute">' + Math.max(1, Math.round((Date.now() - L.start) / 60000)) + ' min</p></div>';
+    foot = '<button class="btn" data-a="finish">Valider</button>';
+  }
   else if (st.k === 'end') {
     const min = Math.round((Date.now() - L.start) / 60000), nsets = Object.values(L.logs).reduce((n, l) => n + l.length, 0);
     body = '<h2>Séance terminée</h2><div class="stat mt"><div><b>' + min + '</b><span>minutes</span></div><div><b>' + nsets + '</b><span>séries notées</span></div><div><b>' + (L.rope ? Math.round(L.rope / 60) : 0) + '</b><span>min de corde</span></div></div><div class="lbl">Effort ressenti, de 1 à 10 (facultatif)</div><div class="n11">' + Array.from({ length: 10 }, (_, i) => '<button data-a="rpe" data-v="' + (i + 1) + '" class="' + (L.rpe === i + 1 ? 'on' : '') + '">' + (i + 1) + '</button>').join('') + '</div><div class="fld mt"><label for="in-note">Une note pour toi (facultatif)</label><textarea class="inp" id="in-note" data-f="note">' + esc(L.note || '') + '</textarea></div>';
     foot = '<button class="btn" data-a="finish">Enregistrer la séance</button>';
   }
-  ov.innerHTML = '<div class="ov" role="dialog" aria-label="Séance guidée"><div class="in">' + head + '<div class="body">' + body + '</div><div class="foot">' + foot + '</div></div></div>';
+  ov.innerHTML = '<div class="ov' + (L.night ? ' nuit' : '') + '" role="dialog" aria-label="' + (L.c === 'ROU' || L.c === 'MOB' ? 'Routine guidée' : 'Séance guidée') + '"><div class="in">' + head + '<div class="body">' + body + '</div><div class="foot">' + foot + '</div></div></div>';
   tick();
 }
 function stepper(k, v, d) { return '<div class="stepper"><button data-a="stp" data-k="' + k + '" data-d="-' + d + '" aria-label="Moins">−</button><input id="st-' + k + '" data-f="stp" data-k="' + k + '" inputmode="decimal" type="text" value="' + (v != null && v !== '' ? fmt(v, v % 1 ? 1 : 0) : '') + '" aria-label="' + (k === 'kg' ? 'Charge en kg' : 'Répétitions') + '"><button data-a="stp" data-k="' + k + '" data-d="' + d + '" aria-label="Plus">+</button></div>'; }
@@ -1020,6 +1092,7 @@ function tick() {
     if (L.rest) { const left = (L.rest.end - Date.now()) / 1000, tot = Math.max(L.rest.tot || 60, left, 1); if (tv) tv.textContent = mmss(left); const rr = $('rr'); if (rr) rr.setAttribute('stroke-dashoffset', (339.3 * (1 - Math.max(0, left) / tot)).toFixed(1)); const rg = $('rg'); if (rg) rg.classList.toggle('hot', left <= 3.2); if (left <= 3.2 && left > 0 && L.rest.b !== Math.ceil(left)) { L.rest.b = Math.ceil(left); beep(660, 0.08); } if (left <= 0) { beep(990, 0.35); flash('C\'est reparti'); L.rest = null; const sb = L.steps[L.i]; if (sb && sb.k === 'boss30' && L.tm && !L.tm.run) { L.tm.start = Date.now(); L.tm.run = true; } saveLive(); renderOv(); } return; }
     const st = L.steps[L.i]; if (!st || !L.tm || L.tm.i !== L.i) return;
     if (st.k === 'ropet') { if (tv) tv.textContent = mmss(tmElapsed() / 1000); return; }
+    if (st.k === 'breath') { breathTick(st); return; }
     const stIv = st.k === 'iv' ? st : st.k === 'boss30' ? { ph: [P('Corde', 1800, 'on')], rope: 1 } : { ph: [P(st.t, st.sec || 0, 'on')] };
     const s0 = ivState(stIv);
     metro(stIv, s0);
@@ -1028,14 +1101,15 @@ function tick() {
     const tt = $('tt'); if (tt) tt.textContent = s0.done ? '' : (s0.ph.t || '');
     const tn = $('tn'); if (tn) { const nx = stIv.ph[s0.i + 1]; tn.textContent = s0.done ? '' : (nx ? 'Ensuite : ' + nx.l + ' · ' : '') + 'reste ' + mmss(totalSec(stIv) - s0.e); }
     if (L.tm.run) {
-      if (L.tm.li !== s0.i) { if (L.tm.li != null) { beep(s0.ph.k === 'on' ? 990 : 520, 0.2, s0.ph.k === 'on' ? 2 : 1); flash(s0.ph.l, 'sm' + (s0.ph.k === 'on' ? '' : ' c')); } L.tm.li = s0.i; L.tm.lb = null; }
-      const sec = Math.ceil(s0.left); if (!s0.done && sec <= 3 && sec > 0 && L.tm.lb !== sec) { L.tm.lb = sec; beep(700, 0.07); }
-      if (s0.done) { L.tm.acc = totalSec(stIv) * 1000; L.tm.run = false; metNext = null; beep(990, 0.5); flash('Terminé'); saveLive(); renderOv(); }
+      if (L.tm.li !== s0.i) { if (L.tm.li != null) { if (L.night) beep(392, 0.2); else { beep(s0.ph.k === 'on' ? 990 : 520, 0.2, s0.ph.k === 'on' ? 2 : 1); flash(s0.ph.l, 'sm' + (s0.ph.k === 'on' ? '' : ' c')); } } L.tm.li = s0.i; L.tm.lb = null; }
+      const sec = Math.ceil(s0.left); if (!L.night && !s0.done && sec <= 3 && sec > 0 && L.tm.lb !== sec) { L.tm.lb = sec; beep(700, 0.07); }
+      if (s0.done) { L.tm.acc = totalSec(stIv) * 1000; L.tm.run = false; metNext = null; if (L.night) beep(392, 0.4); else { beep(990, 0.5); flash('Terminé'); } saveLive(); renderOv(); }
     }
   }, 250);
 }
 function goNext() {
   const st = L.steps[L.i];
+  if (st && st.k === 'weigh') { const el = $('in-wr'); if (el && el.value.trim()) { const v = num(el.value); if (v != null && v >= 30 && v <= 200) updDay(L.date, d => { d.w = Math.round(v * 10) / 10; }); else { toast('Ce poids semble faux.'); return; } } }
   if (st && st.k === 'iv' && st.rope && L.tm && L.tm.i === L.i) L.rope += ropeSecDone(st, tmElapsed() / 1000);
   if (st && st.k === 'iv' && st.kg && L.cur && L.cur.i === L.i) { const kI = $('st-kg'), kg = kI ? num(kI.value) : L.cur.kg; if (kg) L.logs[st.kg] = [{ kg, r: st.kgReps }]; }
   L.i = Math.min(L.i + 1, L.steps.length - 1); L.tm = null; L.cur = null; saveLive(); renderOv(); window.scrollTo(0, 0); const o = document.querySelector('.ov'); if (o) o.scrollTop = 0;
@@ -1070,7 +1144,7 @@ function renderSheet() {
     const seen = new Set(), lines = [];
     steps.forEach(s => { if (s.k === 'lift') { if (seen.has(s.id)) return; seen.add(s.id); lines.push(s.t + ' · ' + s.of + ' × ' + s.r + (s.side ? ' ' + s.side : '') + ', réserve ' + s.rir + (s.rest ? ', repos ' + fSec(s.rest) : ', enchaîné')); } else if (s.k === 'rounds') lines.push(s.t + ' · ' + s.n + ' tours : ' + s.items.join(', ')); else lines.push(s.t + (s.k === 'iv' ? ' · ' + fSec(totalSec(s)) : '')); });
     h = '<span class="tag l">' + esc(fDate(x.s, true)) + '</span><h2 style="margin-top:8px">' + esc(SES[p.c].n) + '</h2><p class="mute">' + esc(SES[p.c].dur) + ' · ' + esc(SES[p.c].int) + '</p><ol class="l">' + lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ol>' + (exoKeysOf(steps).length ? '<h3 class="mt">Schémas de la séance</h3><div class="pills">' + exoKeysOf(steps).map(k => '<button class="pill" data-a="exo" data-k="' + k + '">' + esc(EXO[k].n) + '</button>').join('') + '</div>' : '') + '<p class="mt"><b>Version 10 minutes :</b> ' + esc(m10.map(s => s.k === 'rounds' ? s.n + ' tours de ' + s.items.join(', ') : s.t + ' (' + fSec(totalSec(s)) + ')').join(' ; ')) + '</p>' + (x.fromPlan && x.s >= today() && !DONE(slotStatus(x.s, x.sl, p)) && !isTest(p) ? '<button class="btn2 mt" data-a="movefrom" data-s="' + x.s + '" data-sl="' + x.sl + '">Déplacer cette séance</button>' : '') + (x.fromPlan && slotStatus(x.s, x.sl, p) === 'miss' && x.sl === 'am' && jokers().held && x.s >= addD(today(), -7) ? '<button class="btn2 mt" data-a="joker" data-s="' + x.s + '">Utiliser un joker pour ce jour</button>' : '') + (x.s === today() && !DONE(slotStatus(x.s, x.sl, p)) ? '<button class="btn mt" data-a="start" data-s="' + x.s + '" data-sl="' + x.sl + '">Commencer</button>' : '') + '<button class="lnk center" style="width:100%" data-a="sheetclose">Fermer</button>';
-  } else if (x.k === 'quit' && (L.c === 'MOB' || L.c === 'TEST')) {
+  } else if (x.k === 'quit' && (L.c === 'MOB' || L.c === 'TEST' || L.c === 'ROU')) {
     h = '<h2>Arrêter ?</h2><button class="btn2 pink mt" data-a="quitdrop">Arrêter sans enregistrer</button><button class="lnk center" style="width:100%" data-a="sheetclose">Continuer</button>';
   } else if (x.k === 'quit') {
     const min = Math.round((Date.now() - L.start) / 60000);
@@ -1188,7 +1262,11 @@ const ACT = {
   wk: d => { ui.wkSel = addD(ui.wkSel, +d.d); ui.move = null; render(); },
   joker: d => { if (!jokers().held) return; updDay(d.s, x => x.jok = 1); ui.sheet = null; render(); toast('Joker utilisé : ta série est protégée.'); },
   kneeok: () => { updCfg(c => { c.kneeAlertHist = (c.kneeAlertHist || []).concat([{ since: c.kneeAlert && c.kneeAlert.since, cleared: today() }]); c.kneeAlert = null; }); render(); },
-  mobility: () => { audioInit(); keepAwake(); L = { date: today(), slot: 'mob', c: 'MOB', ver: 'full', ni: false, steps: [ivStep('Mobilité du soir', mobPh(false), 'Lentement, en respirant par le nez. Elle sert à la souplesse et au sommeil.'), { k: 'end', t: 'Fin' }], i: 0, logs: {}, start: Date.now(), rope: 0, rep: {} }; saveLive(); render(); },
+  mobility: d => { if (L) { ACT.start({}); return; } const sh = d && d.v === 'short'; audioInit(); keepAwake(); L = { date: today(), slot: 'mob', c: 'MOB', night: 1, ver: 'full', ni: false, steps: [ivStep(sh ? 'Mobilité courte · 5 min' : 'Mobilité du soir', mobPh(sh), 'Lentement, en respirant par le nez. Elle sert à la souplesse et au sommeil.', sh ? { short: 1 } : { mob: 1 }), { k: 'end', t: 'Fin' }], i: 0, logs: {}, start: Date.now(), rope: 0, rep: {} }; ui.sheet = null; saveLive(); render(); },
+  rout: d => { const r = ROUT[d.r]; if (!r) return; if (r.act) { ACT[r.act](d); return; } if (L) { ACT.start({}); return; } audioInit(); keepAwake(); L = { date: today(), slot: 'rou', c: 'ROU', rid: d.r, night: r.night ? 1 : 0, ver: 'full', ni: false, steps: r.steps().concat([{ k: 'end', t: 'Fin' }]), i: 0, logs: {}, start: Date.now(), rope: 0, rep: {} }; ui.sheet = null; saveLive(); render(); },
+  mobshort: () => { const st = L.steps[L.i]; st.ph = mobPh(true); st.t = 'Mobilité courte · 5 min'; st.short = 1; L.tm = null; saveLive(); renderOv(); },
+  breathplus: () => { const st = L.steps[L.i]; st.sec += 60; if (L.tm && L.tm.i === L.i && !L.tm.run) { L.tm.start = Date.now(); L.tm.run = true; } saveLive(); renderOv(); },
+  fiche: d => { const f = FICHES[d.r]; if (!f) return; ui.sheet = { k: 'msg', t: f.n, lines: f.lines }; renderSheet(); },
   // séance
   quit: () => { ui.sheet = { k: 'quit' }; renderSheet(); },
   quitkeep: () => { ui.sheet = null; ui.liveHidden = true; saveLive(); render(); },
@@ -1302,7 +1380,9 @@ const ACT = {
 function finishSession(early) {
   const l = L, s = l.date;
   if (l.c === 'TEST') { L = null; saveLive(); render(); toast('Test enregistré.'); return; }
-  if (l.c === 'MOB') { updDay(s, d => { d.mobDone = 1; d.hab = d.hab || {}; d.hab.rout = true; }); L = null; saveLive(); render(); toast('Mobilité faite : +' + (XPV.mob + XPV.hab) + ' XP.'); return; }
+  const xr0 = xpTotal(), xpTxt = () => { const dx = xpTotal() - xr0; return dx > 0 ? ' : +' + dx + ' XP.' : '.'; };
+  if (l.c === 'MOB' || (l.c === 'ROU' && l.rid === 'soir')) { updDay(s, d => { d.mobDone = 1; d.hab = d.hab || {}; d.hab.rout = true; }); L = null; saveLive(); if (wakeLock) { try { wakeLock.release(); } catch (e) { } wakeLock = null; } render(); toast((l.c === 'MOB' ? 'Mobilité faite' : 'Routine du soir faite') + xpTxt() + ' Bonne nuit.'); return; }
+  if (l.c === 'ROU') { if (l.rid === 'matin') { const ok = routOnTime(l); updDay(s, d => { d.hab = d.hab || {}; d.hab.lum = true; if (ok) d.hab.lev = true; }); } L = null; saveLive(); if (wakeLock) { try { wakeLock.release(); } catch (e) { } wakeLock = null; } render(); toast(l.rid === 'matin' ? 'Routine du matin faite' + xpTxt() : 'Routine faite.'); return; }
   audioInit();
   const xp0 = xpTotal(), lv0 = level(xp0), prs = [];
   Object.keys(l.logs).forEach(n => { const old = bestKg(n, '2026-12-01', addD(s, -1)), now = Math.max(...l.logs[n].map(x => x.kg || 0)); if (old && now > old) prs.push(n + ' : ' + fmt(now, 1).replace(',0', '') + ' kg (avant ' + fmt(old, 1).replace(',0', '') + ' kg)'); });
@@ -1374,7 +1454,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function boot(data) {
   if (data && data.tab) ui.tab = data.tab;
   if (data && data.wkSel) ui.wkSel = data.wkSel;
-  if (L && (L.c === 'MOB' || L.c === 'TEST') && L.date !== today()) { L = null; saveLive(); }
+  if (L && (L.c === 'MOB' || L.c === 'TEST' || L.c === 'ROU') && L.date !== today()) { L = null; saveLive(); }
   if (L && L.date !== today()) ui.liveHidden = true;
   if (data && data.bd) ui.bd = data.bd;
   render();
